@@ -18,7 +18,11 @@ export const Login: React.FC<{ onUserChange: (user: User | null) => void }> = ({
       setError(null);
       await signInWithPopup(auth, googleProvider);
     } catch (err: any) {
-      setError(err.message || 'Failed to sign in');
+      if (err.code === 'auth/configuration-not-found') {
+        setError('Google sign-in is not yet enabled in the Firebase Console. In Firebase Console, go to Authentication > Sign-in method, click Google, enable it, choose support email suttonswindowcleaning@gmail.com, and click Save.');
+      } else {
+        setError(err.message || 'Failed to sign in');
+      }
     }
   };
 
