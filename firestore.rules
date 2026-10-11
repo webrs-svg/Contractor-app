@@ -1,0 +1,23 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isApproved() {
+      return isAuthenticated() && (
+        request.auth.token.email == "suttonswindowcleaning@gmail.com" ||
+        request.auth.token.email == "webertyrodrigues@outlook.com" ||
+        (
+          exists(/databases/$(database)/documents/config/settings) &&
+          request.auth.token.email in get(/databases/$(database)/documents/config/settings).data.allowedEmails
+        )
+      );
+    }
+
+    match /{document=**} {
+      allow read, write: if isApproved();
+    }
+  }
+}

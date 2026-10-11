@@ -1,0 +1,9 @@
+{
+  "short_name": "WindowRun",
+  "name": "Window Cleaning Run Management",
+  "icons": [],
+  "start_url": "/",
+  "background_color": "#ffffff",
+  "theme_color": "#1976d2",
+  "display": "standalone"
+}
