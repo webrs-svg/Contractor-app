@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "contractor-management-ff8bc",
     "public": "dist",
     "ignore": [
       "firebase.json",
