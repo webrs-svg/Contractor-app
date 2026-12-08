@@ -54,7 +54,12 @@ class TestConvertMigration(unittest.TestCase):
             "OPTUS",
             "FORTY WINKS MARSDEN PARK",
             "ST MARYS NEWS AGENTS",
-            "SAPPHIRE WOOD AUBURN"
+            "SAPPHIRE WOOD AUBURN",
+            "IMS WINDOWS",
+            "HOWARD STORAGE",
+            "PHIL ASIAN SUPERMARKET",
+            "HAIR TRAUMA",
+            "HUNGRY JACKS NORTH PARRAMATTA"
         ]
         for exp in expected_removed:
             found = any(exp in name for name in removed_names)

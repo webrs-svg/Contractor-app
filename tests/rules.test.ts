@@ -14,6 +14,10 @@ describe('Firestore Rules', () => {
     expect(rulesContent).toContain('request.auth.token.email == "suttonswindowcleaning@gmail.com"');
   });
 
+  it('allows access for sttnwndwcleaning@gmail.com', () => {
+    expect(rulesContent).toContain('request.auth.token.email == "sttnwndwcleaning@gmail.com"');
+  });
+
   it('allows access for webertyrodrigues@outlook.com', () => {
     expect(rulesContent).toContain('request.auth.token.email == "webertyrodrigues@outlook.com"');
   });
@@ -26,5 +30,9 @@ describe('Firestore Rules', () => {
   it('protects documents behind authentication check', () => {
     expect(rulesContent).toContain('request.auth != null');
     expect(rulesContent).toContain('allow read, write: if isApproved();');
+  });
+
+  it('does not contain an always-true bypass in isApproved', () => {
+    expect(rulesContent).not.toMatch(/\btrue\s*\|\|/);
   });
 });

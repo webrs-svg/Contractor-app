@@ -13,33 +13,58 @@ export const OnRequestModal: React.FC<OnRequestModalProps> = ({
   onClose,
 }) => {
   const [search, setSearch] = useState('');
+  const [tab, setTab] = useState<'onRequest' | 'all'>('onRequest');
   const [addingId, setAddingId] = useState<string | null>(null);
+
+  const onRequestBusinesses = useMemo(
+    () => businesses.filter((b) => b.status === 'onRequest'),
+    [businesses]
+  );
+
+  const activeBusinesses = useMemo(
+    () => businesses.filter((b) => b.status === 'active'),
+    [businesses]
+  );
 
   const filteredBusinesses = useMemo(() => {
     const term = search.toLowerCase().trim();
-    // Eligible: status === 'onRequest' or 'active'
-    const eligible = businesses.filter(
-      (b) => b.status === 'onRequest' || b.status === 'active'
-    );
+    const source =
+      tab === 'onRequest'
+        ? onRequestBusinesses
+        : [...onRequestBusinesses, ...activeBusinesses];
 
-    if (!term) return eligible;
+    let list = source;
+    if (term) {
+      list = source.filter((b) => {
+        const name = (b.name || '').toLowerCase();
+        const suburb = (b.suburb || '').toLowerCase();
+        const street = (b.street || '').toLowerCase();
+        const note = (b.statusNote || b.permanentNotes || '').toLowerCase();
+        return (
+          name.includes(term) ||
+          suburb.includes(term) ||
+          street.includes(term) ||
+          note.includes(term)
+        );
+      });
+    }
 
-    return eligible.filter(
-      (b) =>
-        b.name.toLowerCase().includes(term) ||
-        b.suburb.toLowerCase().includes(term) ||
-        (b.street && b.street.toLowerCase().includes(term))
-    );
-  }, [businesses, search]);
+    // Sort: On-Request first, then alphabetically by name
+    return list.slice().sort((a, b) => {
+      if (a.status === 'onRequest' && b.status !== 'onRequest') return -1;
+      if (a.status !== 'onRequest' && b.status === 'onRequest') return 1;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+  }, [search, tab, onRequestBusinesses, activeBusinesses]);
 
   const handlePick = async (id: string) => {
     setAddingId(id);
     try {
       await onSelect(id);
       onClose();
-    } catch (err) {
+    } catch (err: any) {
       console.error('Failed to add on-request visit:', err);
-      alert('Error adding visit from on-request list. Please try again.');
+      alert(`Error adding visit from on-request list: ${err?.message || err}`);
     } finally {
       setAddingId(null);
     }
@@ -65,11 +90,47 @@ export const OnRequestModal: React.FC<OnRequestModalProps> = ({
           </button>
         </div>
 
+        {/* Tab switcher: On-Request vs All */}
+        <div
+          style={{
+            display: 'flex',
+            gap: '0.5rem',
+            marginBottom: '0.75rem',
+          }}
+        >
+          <button
+            type="button"
+            className={`btn ${tab === 'onRequest' ? '' : 'btn-secondary'}`}
+            style={{
+              flex: 1,
+              padding: '0.4rem 0.6rem',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+            }}
+            onClick={() => setTab('onRequest')}
+          >
+            On-Request ({onRequestBusinesses.length})
+          </button>
+          <button
+            type="button"
+            className={`btn ${tab === 'all' ? '' : 'btn-secondary'}`}
+            style={{
+              flex: 1,
+              padding: '0.4rem 0.6rem',
+              fontSize: '0.85rem',
+              fontWeight: 600,
+            }}
+            onClick={() => setTab('all')}
+          >
+            All Businesses ({onRequestBusinesses.length + activeBusinesses.length})
+          </button>
+        </div>
+
         <div style={{ marginBottom: '1rem' }}>
           <input
             type="text"
             className="run-input"
-            placeholder="🔍 Search by name or suburb..."
+            placeholder="🔍 Search by name, suburb, or street..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             autoFocus
@@ -79,7 +140,9 @@ export const OnRequestModal: React.FC<OnRequestModalProps> = ({
         <div style={{ maxHeight: '350px', overflowY: 'auto' }}>
           {filteredBusinesses.length === 0 ? (
             <div className="summary-empty-state">
-              No matching on-request or active businesses found.
+              {tab === 'onRequest' && onRequestBusinesses.length === 0
+                ? 'No on-request businesses found in database.'
+                : 'No matching businesses found.'}
             </div>
           ) : (
             filteredBusinesses.map((b) => (
@@ -96,16 +159,28 @@ export const OnRequestModal: React.FC<OnRequestModalProps> = ({
                   backgroundColor: addingId === b.id ? '#e8f5e9' : 'transparent',
                 }}
               >
-                <div>
+                <div style={{ flex: 1, marginRight: '0.5rem' }}>
                   <div style={{ fontWeight: 600, fontSize: '0.98rem', color: '#212529' }}>
                     {b.name}
                   </div>
                   <div style={{ fontSize: '0.8rem', color: '#6c757d' }}>
-                    {b.suburb} {b.street ? `• ${b.street}` : ''}
+                    {b.suburb || ''} {b.street ? `• ${b.street}` : ''}
                   </div>
+                  {(b.statusNote || b.permanentNotes) && (
+                    <div
+                      style={{
+                        fontSize: '0.75rem',
+                        color: '#d97706',
+                        marginTop: '0.15rem',
+                        fontWeight: 500,
+                      }}
+                    >
+                      📝 {b.statusNote || b.permanentNotes}
+                    </div>
+                  )}
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
                   <span
                     className="badge"
                     style={{

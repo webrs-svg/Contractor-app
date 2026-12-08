@@ -1,24 +1,54 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Business, BusinessStatus } from '../types';
-import { watchBusinesses, saveBusiness } from '../data/api';
+import { Business, BusinessStatus, RoundEntry } from '../types';
+import {
+  watchBusinesses,
+  watchAllRoundEntries,
+  saveBusiness,
+  syncOpenDaysForBusinessStatus,
+} from '../data/api';
 import { StatusBadge } from '../components/admin/StatusBadge';
+import { parseEmails } from '../lib/documents';
+import { BusinessJobGroup, groupEntriesByJob, parseIntervalFrequency } from '../lib/rounds';
+import { CleanHistoryModal } from '../components/business/CleanHistoryModal';
+import { BusinessFrequencyModal } from '../components/business/BusinessFrequencyModal';
 
 export const Businesses: React.FC = () => {
   const navigate = useNavigate();
   const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [allEntries, setAllEntries] = useState<RoundEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | BusinessStatus>('all');
+  const [emailFilter, setEmailFilter] = useState<'all' | 'hasEmail' | 'missingEmail'>('all');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [selectedHistoryBusiness, setSelectedHistoryBusiness] = useState<Business | null>(null);
+  const [frequencyBusiness, setFrequencyBusiness] = useState<Business | null>(null);
 
   useEffect(() => {
     const unsubscribe = watchBusinesses((list) => {
       setBusinesses(list);
       setLoading(false);
     });
-    return () => unsubscribe();
+    const unsubEntries = watchAllRoundEntries((entries) => {
+      setAllEntries(entries);
+    });
+    return () => {
+      unsubscribe();
+      unsubEntries();
+    };
   }, []);
+
+  const jobsByBusinessId = useMemo(() => {
+    const map = new Map<string, BusinessJobGroup[]>();
+    const jobs = groupEntriesByJob(allEntries);
+    for (const job of jobs) {
+      const list = map.get(job.businessId) || [];
+      list.push(job);
+      map.set(job.businessId, list);
+    }
+    return map;
+  }, [allEntries]);
 
   const handleTogglePause = async (b: Business, e: React.MouseEvent) => {
     e.stopPropagation();
@@ -29,6 +59,7 @@ export const Businesses: React.FC = () => {
         ...b,
         status: newStatus,
       });
+      await syncOpenDaysForBusinessStatus(b.id, newStatus);
     } catch (err) {
       console.error('Failed to toggle status:', err);
       alert('Error updating business status');
@@ -52,9 +83,42 @@ export const Businesses: React.FC = () => {
         ...b,
         status: newStatus,
       });
+      await syncOpenDaysForBusinessStatus(b.id, newStatus);
     } catch (err) {
       console.error('Failed to change remove status:', err);
       alert('Error updating business status');
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const handleQuickEditEmail = async (b: Business, e: React.MouseEvent) => {
+    e.stopPropagation();
+    const currentEmail = b.email || '';
+    const input = window.prompt(
+      `Enter email address for "${b.name}" (for receipts & invoices):\n(Separate multiple emails with commas)`,
+      currentEmail
+    );
+    if (input === null) return; // user cancelled
+
+    const trimmed = input.trim();
+    if (trimmed) {
+      const parsed = parseEmails(trimmed);
+      if (parsed.length === 0) {
+        alert('Invalid email address format. Please enter a valid email address.');
+        return;
+      }
+    }
+
+    try {
+      setUpdatingId(b.id);
+      await saveBusiness({
+        ...b,
+        email: trimmed,
+      });
+    } catch (err) {
+      console.error('Failed to update email:', err);
+      alert('Error saving email address');
     } finally {
       setUpdatingId(null);
     }
@@ -64,12 +128,19 @@ export const Businesses: React.FC = () => {
     if (statusFilter !== 'all' && b.status !== statusFilter) {
       return false;
     }
+    if (emailFilter === 'hasEmail' && (!b.email || !b.email.trim())) {
+      return false;
+    }
+    if (emailFilter === 'missingEmail' && b.email && b.email.trim()) {
+      return false;
+    }
     if (search.trim()) {
       const q = search.toLowerCase();
       const matchName = (b.name || '').toLowerCase().includes(q);
       const matchSuburb = (b.suburb || '').toLowerCase().includes(q);
       const matchStreet = (b.street || '').toLowerCase().includes(q);
-      if (!matchName && !matchSuburb && !matchStreet) {
+      const matchEmail = (b.email || '').toLowerCase().includes(q);
+      if (!matchName && !matchSuburb && !matchStreet && !matchEmail) {
         return false;
       }
     }
@@ -187,9 +258,46 @@ export const Businesses: React.FC = () => {
               </option>
             </select>
           </div>
+
+          <div style={{ flex: '0 1 180px', minWidth: '160px' }}>
+            <label
+              htmlFor="biz-email-filter"
+              style={{
+                display: 'block',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: 'var(--text-muted)',
+                marginBottom: '0.25rem',
+              }}
+            >
+              EMAIL STATUS
+            </label>
+            <select
+              id="biz-email-filter"
+              value={emailFilter}
+              onChange={(e) => setEmailFilter(e.target.value as any)}
+              style={{
+                width: '100%',
+                padding: '0.65rem 0.85rem',
+                borderRadius: '6px',
+                border: '1px solid var(--border)',
+                fontSize: '0.95rem',
+                backgroundColor: 'white',
+                minHeight: '44px',
+              }}
+            >
+              <option value="all">All ({businesses.length})</option>
+              <option value="hasEmail">
+                Has Email ({businesses.filter((b) => b.email && b.email.trim()).length})
+              </option>
+              <option value="missingEmail">
+                ⚠ Missing Email ({businesses.filter((b) => !b.email || !b.email.trim()).length})
+              </option>
+            </select>
+          </div>
         </div>
 
-        {(search || statusFilter !== 'all') && (
+        {(search || statusFilter !== 'all' || emailFilter !== 'all') && (
           <div
             style={{
               display: 'flex',
@@ -213,6 +321,7 @@ export const Businesses: React.FC = () => {
               onClick={() => {
                 setSearch('');
                 setStatusFilter('all');
+                setEmailFilter('all');
               }}
             >
               Reset filters
@@ -284,6 +393,38 @@ export const Businesses: React.FC = () => {
                         {b.name}
                       </span>
                       <StatusBadge status={b.status} />
+                      {b.email && b.email.trim() ? (
+                        <span
+                          style={{
+                            background: '#e0f2fe',
+                            color: '#0369a1',
+                            fontSize: '0.75rem',
+                            fontWeight: 600,
+                            padding: '0.2rem 0.5rem',
+                            borderRadius: '4px',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                          }}
+                          title={`Email: ${b.email}`}
+                        >
+                          ✉ {b.email.split(',')[0].trim()}{b.email.includes(',') ? ' +' : ''}
+                        </span>
+                      ) : (
+                        <span
+                          style={{
+                            background: '#fee2e2',
+                            color: '#b91c1c',
+                            fontSize: '0.72rem',
+                            fontWeight: 600,
+                            padding: '0.15rem 0.45rem',
+                            borderRadius: '4px',
+                          }}
+                          title="No email configured - invoices and receipts cannot be auto-sent"
+                        >
+                          ⚠ No Email
+                        </span>
+                      )}
                     </div>
 
                     <div
@@ -310,6 +451,14 @@ export const Businesses: React.FC = () => {
                         <strong>Payment:</strong>{' '}
                         <span style={{ textTransform: 'capitalize' }}>{b.defaultPayment || 'cash'}</span>
                       </span>
+                      <span>
+                        <strong>Email:</strong>{' '}
+                        {b.email && b.email.trim() ? (
+                          <span style={{ color: '#0369a1', fontWeight: 500 }}>{b.email}</span>
+                        ) : (
+                          <span style={{ color: '#b91c1c', fontStyle: 'italic' }}>Not set</span>
+                        )}
+                      </span>
                     </div>
 
                     {b.statusNote && (
@@ -327,6 +476,82 @@ export const Businesses: React.FC = () => {
                         Note: {b.statusNote}
                       </div>
                     )}
+
+                    {/* Scheduled Jobs & Frequency Summary */}
+                    {(() => {
+                      const bizJobs = jobsByBusinessId.get(b.id) || [];
+                      if (bizJobs.length === 0) return null;
+                      return (
+                        <div
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            gap: '0.4rem',
+                            marginTop: '0.45rem',
+                          }}
+                        >
+                          {bizJobs.map((job) => {
+                            const isInterval = Boolean(
+                              parseIntervalFrequency(job.frequency) || parseIntervalFrequency(job.customInterval)
+                            );
+                            const freqLabel = job.frequency || job.roundIds.join(', ') || 'Unscheduled';
+                            return (
+                              <span
+                                key={job.jobKey}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.35rem',
+                                  flexWrap: 'wrap',
+                                  fontSize: '0.78rem',
+                                  padding: '0.2rem 0.55rem',
+                                  borderRadius: '5px',
+                                  backgroundColor: !job.active
+                                    ? '#f1f5f9'
+                                    : isInterval
+                                    ? '#ecfdf5'
+                                    : '#f0f9ff',
+                                  border: !job.active
+                                    ? '1px solid #cbd5e1'
+                                    : isInterval
+                                    ? '1px solid #a7f3d0'
+                                    : '1px solid #bae6fd',
+                                  color: !job.active
+                                    ? '#64748b'
+                                    : isInterval
+                                    ? '#065f46'
+                                    : '#0369a1',
+                                  opacity: job.active ? 1 : 0.8,
+                                }}
+                              >
+                                <strong style={{ color: '#0f172a' }}>
+                                  {job.jobDescription || 'Standard Clean'}
+                                </strong>
+                                <span style={{ color: '#15803d', fontWeight: 700 }}>${job.price}</span>
+                                <span>•</span>
+                                <span style={{ fontWeight: 600 }}>
+                                  {isInterval ? `⏱ Rebounding (${freqLabel})` : freqLabel}
+                                </span>
+                                {!job.active && (
+                                  <span
+                                    style={{
+                                      fontSize: '0.7rem',
+                                      backgroundColor: '#e2e8f0',
+                                      color: '#475569',
+                                      padding: '0.05rem 0.35rem',
+                                      borderRadius: '4px',
+                                      fontWeight: 600,
+                                    }}
+                                  >
+                                    Inactive
+                                  </span>
+                                )}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -343,6 +568,52 @@ export const Businesses: React.FC = () => {
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
+                  <button
+                    className="btn btn-secondary"
+                    style={{
+                      minHeight: '38px',
+                      padding: '0.35rem 0.75rem',
+                      fontSize: '0.85rem',
+                    }}
+                    onClick={(e) => handleQuickEditEmail(b, e)}
+                    disabled={isUpdating}
+                    title={b.email && b.email.trim() ? 'Edit email address' : 'Add email address'}
+                  >
+                    ✉ {b.email && b.email.trim() ? 'Edit Email' : '+ Add Email'}
+                  </button>
+
+                  <button
+                    className="btn btn-secondary"
+                    style={{
+                      minHeight: '38px',
+                      padding: '0.35rem 0.75rem',
+                      fontSize: '0.85rem',
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedHistoryBusiness(b);
+                    }}
+                    title="View clean history for this business"
+                  >
+                    📋 History
+                  </button>
+
+                  <button
+                    className="btn btn-secondary"
+                    style={{
+                      minHeight: '38px',
+                      padding: '0.35rem 0.75rem',
+                      fontSize: '0.85rem',
+                    }}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setFrequencyBusiness(b);
+                    }}
+                    title="Edit jobs, frequency, and scheduled rounds"
+                  >
+                    🔁 Frequency / Jobs
+                  </button>
+
                   <button
                     className="btn btn-secondary"
                     style={{
@@ -389,6 +660,21 @@ export const Businesses: React.FC = () => {
             );
           })}
         </div>
+      )}
+
+      {frequencyBusiness && (
+        <BusinessFrequencyModal
+          business={frequencyBusiness}
+          onClose={() => setFrequencyBusiness(null)}
+        />
+      )}
+
+      {/* Clean History Modal */}
+      {selectedHistoryBusiness && (
+        <CleanHistoryModal
+          business={selectedHistoryBusiness}
+          onClose={() => setSelectedHistoryBusiness(null)}
+        />
       )}
     </div>
   );

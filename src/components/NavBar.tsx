@@ -7,6 +7,9 @@ export const NavBar: React.FC = () => {
       <NavLink to="/" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
         Today's Run
       </NavLink>
+      <NavLink to="/pending" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+        Pending
+      </NavLink>
       <NavLink to="/businesses" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
         Businesses
       </NavLink>

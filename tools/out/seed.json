@@ -123,7 +123,8 @@
       "defaultPayment": "cash",
       "accountCycle": "PAYS wk 3",
       "permanentNotes": "PAYS TOTAL END OF MONTH | In/out every 2mth",
-      "status": "active"
+      "status": "removed",
+      "statusNote": "No longer cleaned / finished"
     },
     {
       "id": "biz_carpet_call_castle_hill",
@@ -135,10 +136,10 @@
       "status": "active"
     },
     {
-      "id": "biz_xs_exspresso_plumpton",
-      "name": "Xs Exspresso",
+      "id": "biz_xs_espresso_plumpton_plumpton",
+      "name": "Xs Espresso Plumpton",
       "suburb": "Plumpton",
-      "address": "PLUMPTON MARKET PLACE",
+      "address": "260 Jersey Rd, Plumpton",
       "defaultPayment": "cash",
       "status": "active"
     },
@@ -174,6 +175,7 @@
       "suburb": "Plumpton",
       "address": "PLUMPTON MARKET PLACE",
       "defaultPayment": "cash",
+      "permanentNotes": "If inside requested as well, double total ($50). Confirm/call first.",
       "status": "active"
     },
     {
@@ -236,13 +238,23 @@
       "status": "active"
     },
     {
-      "id": "biz_xs_exspresso_minchinbury",
-      "name": "Xs Exspresso",
+      "id": "biz_xs_espresso_minchinbury_minchinbury",
+      "name": "Xs Espresso Minchinbury",
       "suburb": "Minchinbury",
-      "address": "MINCHINBURY",
+      "address": "25/11 John Hines Avenue",
       "defaultPayment": "cash",
       "accountCycle": "Full clean Due: AUG",
-      "permanentNotes": "30.7.26 see note below",
+      "permanentNotes": "Price increased due to work. Just do outside and inside the doors. Do bottoms in/out if you can. (Full clean due Aug).",
+      "status": "active"
+    },
+    {
+      "id": "biz_xs_exspresso_minchinbury",
+      "name": "Xs Espresso Minchinbury",
+      "suburb": "Minchinbury",
+      "address": "25/11 John Hines Avenue",
+      "defaultPayment": "cash",
+      "accountCycle": "Full clean Due: AUG",
+      "permanentNotes": "Price increased due to work. Just do outside and inside the doors. Do bottoms in/out if you can. (Full clean due Aug).",
       "status": "active"
     },
     {
@@ -262,7 +274,8 @@
       "address": "Shop 2, Carmel Village, corner of Windsor Rd &, Mount Carmel Dr, Box Hill",
       "defaultPayment": "account",
       "accountCycle": "7 DAYS",
-      "permanentNotes": "LOCKBOX PASSCODE: 5680 | ALARM CODE: 5680 | EVERY 3 WKS",
+      "accessInfo": "Lockbox located at side kitchen door (Code: 1311). Alarm behind kitchen door (Code: 1311 away).",
+      "permanentNotes": "Lockbox & Alarm: 1311 (side kitchen door).",
       "status": "active"
     },
     {
@@ -475,7 +488,7 @@
       "suburb": "St Marys",
       "address": "QUEENS ST",
       "defaultPayment": "cash",
-      "permanentNotes": "Extra front glass $30/ cobwebbing $60",
+      "permanentNotes": "Extra front glass $30. Cobwebbing $60.",
       "status": "active"
     },
     {
@@ -561,6 +574,7 @@
       "suburb": "St Marys",
       "address": "QUEENS ST",
       "defaultPayment": "cash",
+      "permanentNotes": "In $6 when asked. Extra door I/O $8.00.",
       "status": "active"
     },
     {
@@ -576,68 +590,6 @@
       "name": "Monfarville Post Office",
       "suburb": "St Marys",
       "address": "MONFARVILLE ST",
-      "defaultPayment": "cash",
-      "status": "active"
-    },
-    {
-      "id": "biz_sapphire_wood_castle_hill_castle_hill",
-      "name": "Sapphire Wood Castle Hill",
-      "suburb": "Castle Hill",
-      "address": "HOME HUB SOUTH",
-      "defaultPayment": "account",
-      "accountCycle": "PAYS 3 months in adv",
-      "status": "active"
-    },
-    {
-      "id": "biz_snooze_furniture_castle_hill",
-      "name": "Snooze Furniture",
-      "suburb": "Castle Hill",
-      "address": "HOME HUB SOUTH",
-      "defaultPayment": "account",
-      "accountCycle": "PAYS END OF MONTH",
-      "status": "active"
-    },
-    {
-      "id": "biz_oz_design_furniture_castle_hill",
-      "name": "Oz Design Furniture",
-      "suburb": "Castle Hill",
-      "address": "HOME HUB",
-      "defaultPayment": "cash",
-      "permanentNotes": "IN/OUT $60",
-      "status": "active"
-    },
-    {
-      "id": "biz_howard_storage_castle_hill",
-      "name": "Howard Storage",
-      "suburb": "Castle Hill",
-      "address": "HOME HUB",
-      "defaultPayment": "cash",
-      "permanentNotes": "IN/OUT $50 | Monthly starting Apr 2026",
-      "status": "active"
-    },
-    {
-      "id": "biz_early_settler_castle_hill",
-      "name": "Early Settler",
-      "suburb": "Castle Hill",
-      "address": "Shop 88/16 Victoria Ave, Castle Hill",
-      "defaultPayment": "cash",
-      "permanentNotes": "IN/OUT $60",
-      "status": "active"
-    },
-    {
-      "id": "biz_lounge_lovers_castle_hill",
-      "name": "Lounge Lovers",
-      "suburb": "Castle Hill",
-      "address": "HOME HUB",
-      "defaultPayment": "account",
-      "permanentNotes": "take a photo and send to Lori for invoice | Must take a photo, send to Lori",
-      "status": "active"
-    },
-    {
-      "id": "biz_decor_rugs_castle_hill",
-      "name": "Decor Rugs",
-      "suburb": "Castle Hill",
-      "address": "HOME HUB SOUTH",
       "defaultPayment": "cash",
       "status": "active"
     },
@@ -672,14 +624,6 @@
       "name": "Adler Sheet Metal",
       "suburb": "St Marys",
       "address": "3/107 Dunheved Cct",
-      "defaultPayment": "cash",
-      "status": "active"
-    },
-    {
-      "id": "biz_xs_espresso_plumpton_plumpton",
-      "name": "Xs Espresso Plumpton",
-      "suburb": "Plumpton",
-      "address": "260 Jersey Rd, Plumpton",
       "defaultPayment": "cash",
       "status": "active"
     },
@@ -795,7 +739,8 @@
       "suburb": "Penrith",
       "address": "4/76 Henry St, Penrith NSW 2750",
       "defaultPayment": "account",
-      "permanentNotes": "See Alarm details below",
+      "accessInfo": "Lockbox is out the back next to outdoor sink (Code: 5759). Enter through metal door. Alarm pad is to right of door on wall (Code: 5759 away). Do NOT enter main hallway if locked (separate alarm).",
+      "permanentNotes": "Lockbox & Alarm: 5759. Enter via metal door.",
       "status": "active"
     },
     {
@@ -804,7 +749,8 @@
       "suburb": "Penrith",
       "address": "20 Soper Pl, Penrith NSW 2750",
       "defaultPayment": "account",
-      "permanentNotes": "Refer notes below to contact",
+      "contacts": "1. Julius 0459 051 938 | 2. Verina 0418 740 952 | 3. Izzy (Manager) 0461 266 815",
+      "permanentNotes": "Start on outside, staff arrive at 8:30am. Contacts: Julius 0459 051 938 / Verina 0418 740 952 / Izzy 0461 266 815.",
       "status": "active"
     },
     {
@@ -906,7 +852,8 @@
       "address": "ST MARYS QUEEN ST",
       "defaultPayment": "cash",
       "permanentNotes": "Call DAD_ he seems to know the new name but cant remember",
-      "status": "active"
+      "status": "removed",
+      "statusNote": "Closed / unknown new name"
     },
     {
       "id": "biz_the_kai_drop_st_marys",
@@ -923,6 +870,69 @@
       "address": "MONFARVILLE ST",
       "defaultPayment": "cash",
       "status": "active"
+    },
+    {
+      "id": "biz_oz_design_furniture_castle_hill",
+      "name": "Oz Design Furniture",
+      "suburb": "Castle Hill",
+      "address": "HOME HUB",
+      "defaultPayment": "cash",
+      "permanentNotes": "IN/OUT $60",
+      "status": "active"
+    },
+    {
+      "id": "biz_snooze_furniture_castle_hill",
+      "name": "Snooze Furniture",
+      "suburb": "Castle Hill",
+      "address": "HOME HUB SOUTH",
+      "defaultPayment": "account",
+      "accountCycle": "PAYS END OF MONTH",
+      "status": "active"
+    },
+    {
+      "id": "biz_early_settler_castle_hill",
+      "name": "Early Settler",
+      "suburb": "Castle Hill",
+      "address": "Shop 88/16 Victoria Ave, Castle Hill",
+      "defaultPayment": "cash",
+      "permanentNotes": "IN/OUT $60 | *explain price increase",
+      "status": "active"
+    },
+    {
+      "id": "biz_lounge_lovers_castle_hill",
+      "name": "Lounge Lovers",
+      "suburb": "Castle Hill",
+      "address": "HOME HUB",
+      "defaultPayment": "account",
+      "permanentNotes": "take a photo and send to Lori for invoice | Must take a photo, send to Lori",
+      "status": "active"
+    },
+    {
+      "id": "biz_decor_rugs_castle_hill",
+      "name": "Decor Rugs",
+      "suburb": "Castle Hill",
+      "address": "HOME HUB SOUTH",
+      "defaultPayment": "cash",
+      "status": "active"
+    },
+    {
+      "id": "biz_sapphire_wood_castle_hill_castle_hill",
+      "name": "Sapphire Wood Castle Hill",
+      "suburb": "Castle Hill",
+      "address": "HOME HUB SOUTH",
+      "defaultPayment": "account",
+      "accountCycle": "PAYS 3 months in adv",
+      "status": "active"
+    },
+    {
+      "id": "biz_howard_storage_castle_hill",
+      "name": "Howard Storage",
+      "suburb": "Castle Hill",
+      "address": "HOME HUB",
+      "defaultPayment": "cash",
+      "permanentNotes": "IN/OUT $50 | Monthly starting Apr 2026",
+      "status": "removed",
+      "statusNote": "Finished according to Gary"
     },
     {
       "id": "biz_beds_dreams_castle_hill",
@@ -1021,7 +1031,8 @@
       "address": "The Junction 2 Windsor Road, Nth Parramatta NSW 2151",
       "defaultPayment": "account",
       "permanentNotes": "Doesn't incl.childrens play area partitions",
-      "status": "active"
+      "status": "removed",
+      "statusNote": "Gary handles this job (not contractor run)"
     },
     {
       "id": "biz_cassandra_cafe_st_marys",
@@ -1090,7 +1101,8 @@
       "suburb": "St Marys",
       "address": "QUEENS ST",
       "defaultPayment": "cash",
-      "status": "active"
+      "status": "removed",
+      "statusNote": "Asked not to do it"
     },
     {
       "id": "biz_cleopatra_fashion_st_marys",
@@ -1098,7 +1110,8 @@
       "suburb": "St Marys",
       "address": "QUEEN ST",
       "defaultPayment": "cash",
-      "status": "active"
+      "status": "onRequest",
+      "statusNote": "Ask first / could not find site"
     },
     {
       "id": "biz_chicken_shop_st_marys",
@@ -1148,6 +1161,8 @@
       "suburb": "Box Hill",
       "address": "BOX HILL",
       "defaultPayment": "account",
+      "accessInfo": "Lockbox passcode: 5680. Alarm code: 5680.",
+      "permanentNotes": "Lockbox & Alarm: 5680.",
       "status": "active"
     },
     {
@@ -1172,7 +1187,8 @@
       "suburb": "Kellyville",
       "address": "KELLYVILE",
       "defaultPayment": "account",
-      "permanentNotes": "LOWER GLASS",
+      "accessInfo": "Lockbox passcode: 5200 (mix up code after returning). Alarm code: 1107*STAY.",
+      "permanentNotes": "Lockbox: 5200 (mix up after use). Alarm: 1107*STAY.",
       "status": "active"
     },
     {
@@ -1234,14 +1250,6 @@
       "name": "Gloria Jeans",
       "suburb": "Castle Hill",
       "address": "HOME HUB SOUTH",
-      "defaultPayment": "cash",
-      "status": "active"
-    },
-    {
-      "id": "biz_xs_espresso_minchinbury_minchinbury",
-      "name": "Xs Espresso Minchinbury",
-      "suburb": "Minchinbury",
-      "address": "25/11 John Hines Avenue",
       "defaultPayment": "cash",
       "status": "active"
     },
@@ -1319,6 +1327,7 @@
       "suburb": "St Marys",
       "address": "QUEENS ST",
       "defaultPayment": "cash",
+      "permanentNotes": "Call dad regarding business name change.",
       "status": "active"
     },
     {
@@ -1381,7 +1390,7 @@
       "suburb": "St Marys",
       "address": "QUEENS ST",
       "defaultPayment": "cash",
-      "permanentNotes": "In/Out $20.00",
+      "permanentNotes": "In/Out is $20.00.",
       "status": "active"
     },
     {
@@ -1414,12 +1423,12 @@
       "extraInfo": "Extra front glass $30/ cobwebbing $60",
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 45.0,
-          "to": 15.0,
+          "from": 45,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -1435,12 +1444,12 @@
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 50.0,
-          "to": 30.0,
+          "from": 50,
+          "to": 30,
           "by": "system_migration"
         }
       ],
@@ -1456,12 +1465,12 @@
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
+          "from": 10,
+          "to": 25,
           "by": "system_migration"
         }
       ],
@@ -1477,216 +1486,223 @@
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 80.0,
+      "price": 80,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 80.0,
+          "from": 35,
+          "to": 80,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_ims_windows_5",
-      "businessId": "biz_ims_windows_castle_hill",
-      "roundId": "MON1",
-      "order": 5,
-      "group": "CASTLEHILL HOME HUB NORTH",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": "In/out every 2mth",
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 25.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 40.0,
-          "to": 25.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON1_carpet_call_6",
+      "id": "re_MON1_carpet_call_5",
       "businessId": "biz_carpet_call_castle_hill",
       "roundId": "MON1",
-      "order": 6,
+      "order": 5,
       "group": "CASTLEHILL HOME HUB NORTH",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 60.0,
-          "to": 30.0,
+          "from": 60,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_xs_exspresso_7",
-      "businessId": "biz_xs_exspresso_plumpton",
+      "id": "re_MON1_xs_espresso_plumpton_6",
+      "businessId": "biz_xs_espresso_plumpton_plumpton",
       "roundId": "MON1",
-      "order": 7,
+      "order": 6,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 35.0,
-      "priceHistory": [],
+      "price": 35,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 15,
+          "to": 35,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
-      "id": "re_MON1_post_office_plumpton_8",
+      "id": "re_MON1_post_office_plumpton_7",
       "businessId": "biz_post_office_plumpton_plumpton",
+      "roundId": "MON1",
+      "order": 7,
+      "group": "PLUMPTON MARKET PLACE",
+      "jobDescription": "IN/OUT/DOOR",
+      "extraInfo": null,
+      "frequency": "FN WK 1 &3",
+      "irregular": true,
+      "price": 25,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 25,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_MON1_thaitory_plumpton_8",
+      "businessId": "biz_thaitory_plumpton_plumpton",
       "roundId": "MON1",
       "order": 8,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT/DOOR",
       "extraInfo": null,
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 25.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 30.0,
-          "to": 25.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON1_thaitory_plumpton_9",
-      "businessId": "biz_thaitory_plumpton_plumpton",
-      "roundId": "MON1",
-      "order": 9,
-      "group": "PLUMPTON MARKET PLACE",
-      "jobDescription": "IN/OUT/DOOR",
-      "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_pizza_bakery_plumpton_10",
+      "id": "re_MON1_pizza_bakery_plumpton_9",
       "businessId": "biz_pizza_bakery_plumpton_plumpton",
       "roundId": "MON1",
-      "order": 10,
+      "order": 9,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON1_plumpton_dental_11",
+      "id": "re_MON1_plumpton_dental_10",
       "businessId": "biz_plumpton_dental_plumpton",
       "roundId": "MON1",
-      "order": 11,
+      "order": 10,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 40.0,
-          "to": 15.0,
+          "from": 40,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_instant_mega_cash_emerton_12",
+      "id": "re_MON1_instant_mega_cash_emerton_11",
       "businessId": "biz_instant_mega_cash_emerton_emerton",
       "roundId": "MON1",
-      "order": 12,
+      "order": 11,
       "group": "EMERTON MARKET PLACE",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 10.0,
+          "from": 20,
+          "to": 10,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_rooty_hill_medical_centre_13",
+      "id": "re_MON1_rooty_hill_medical_centre_12",
       "businessId": "biz_rooty_hill_medical_centre_rooty_hill",
       "roundId": "MON1",
-      "order": 13,
+      "order": 12,
       "group": "ROOTY HILL",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 75.0,
+      "price": 75,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 75.0,
+          "from": 30,
+          "to": 75,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_rooty_hill_iga_14",
+      "id": "re_MON1_rooty_hill_iga_13",
       "businessId": "biz_rooty_hill_iga_rooty_hill",
       "roundId": "MON1",
-      "order": 14,
+      "order": 13,
       "group": "ROOTY HILL",
       "jobDescription": "IN/OUT-LOWER",
       "extraInfo": "All $60",
       "frequency": "M - W1",
       "irregular": false,
-      "price": 45.0,
+      "price": 45,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 75.0,
-          "to": 45.0,
+          "from": 75,
+          "to": 45,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_melchrishel_bakery_15",
+      "id": "re_MON1_melchrishel_bakery_14",
       "businessId": "biz_melchrishel_bakery_rooty_hill",
+      "roundId": "MON1",
+      "order": 14,
+      "group": "ROOTY HILL",
+      "jobDescription": "IN/OUT",
+      "extraInfo": null,
+      "frequency": "M - W1",
+      "irregular": false,
+      "price": 20,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 45,
+          "to": 20,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_MON1_annette_dry_cleaners_15",
+      "businessId": "biz_annette_dry_cleaners_rooty_hill",
       "roundId": "MON1",
       "order": 15,
       "group": "ROOTY HILL",
@@ -1694,119 +1710,105 @@
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 20.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 45.0,
-          "to": 20.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON1_annette_dry_cleaners_16",
-      "businessId": "biz_annette_dry_cleaners_rooty_hill",
-      "roundId": "MON1",
-      "order": 16,
-      "group": "ROOTY HILL",
-      "jobDescription": "IN/OUT",
-      "extraInfo": null,
-      "frequency": "M - W1",
-      "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON1_nova_employment_st_marys_17",
+      "id": "re_MON1_nova_employment_st_marys_16",
       "businessId": "biz_nova_employment_st_marys_st_marys",
       "roundId": "MON1",
-      "order": 17,
+      "order": 16,
       "group": "STMARYS",
       "jobDescription": "IN/OUT",
       "extraInfo": "PARTITIONS $60 6 MONTHS",
       "frequency": "M - W1",
       "irregular": false,
-      "price": 75.0,
+      "price": 75,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 75.0,
+          "from": 30,
+          "to": 75,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_revolution_gym_18",
+      "id": "re_MON1_revolution_gym_17",
       "businessId": "biz_revolution_gym_st_marys",
       "roundId": "MON1",
-      "order": 18,
+      "order": 17,
       "group": "STMARYS",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 35.0,
+          "from": 10,
+          "to": 35,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON1_xs_exspresso_19",
-      "businessId": "biz_xs_exspresso_minchinbury",
+      "id": "re_MON1_xs_espresso_minchinbury_18",
+      "businessId": "biz_xs_espresso_minchinbury_minchinbury",
       "roundId": "MON1",
-      "order": 19,
+      "order": 18,
       "group": "MINCHINBURY",
       "jobDescription": "Outside only and inside doors",
-      "extraInfo": "30.7.26 see note below",
+      "extraInfo": "Outside and inside doors. Do bottoms in/out if possible.",
       "frequency": "W",
       "irregular": false,
-      "price": 65.0,
-      "priceHistory": [],
+      "price": 65,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 65,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
-      "id": "re_MON1_dee_s_charcoal_chicken_minchinbury_20",
+      "id": "re_MON1_dee_s_charcoal_chicken_minchinbury_19",
       "businessId": "biz_dee_s_charcoal_chicken_minchinbury_minchinbury",
       "roundId": "MON1",
-      "order": 20,
+      "order": 19,
       "group": "MINCHINBURY",
       "jobDescription": "IN/OUT",
       "extraInfo": "TEMP CLOSED DUE TO FIRE",
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": false
     },
     {
-      "id": "re_MON1_product_of_italy_minchinbury_21",
+      "id": "re_MON1_product_of_italy_minchinbury_20",
       "businessId": "biz_product_of_italy_minchinbury_minchinbury",
       "roundId": "MON1",
-      "order": 21,
+      "order": 20,
       "group": "MINCHINBURY",
       "jobDescription": "IN/OUT",
       "extraInfo": "EVERY 3 WKS",
       "frequency": "Weekly",
       "irregular": false,
-      "price": 90.0,
+      "price": 90,
       "priceHistory": [],
       "active": true
     },
@@ -1820,7 +1822,7 @@
       "extraInfo": "Centre requires all cleaning start by 6am and out by 7am. Sign in to Security",
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [],
       "active": true
     },
@@ -1834,12 +1836,12 @@
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 5.0,
+      "price": 5,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 5.0,
+          "from": 10,
+          "to": 5,
           "by": "system_migration"
         }
       ],
@@ -1855,12 +1857,12 @@
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 10.0,
+          "from": 35,
+          "to": 10,
           "by": "system_migration"
         }
       ],
@@ -1876,12 +1878,12 @@
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 30.0,
+          "from": 10,
+          "to": 30,
           "by": "system_migration"
         }
       ],
@@ -1897,7 +1899,7 @@
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": true
     },
@@ -1911,12 +1913,12 @@
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -1932,7 +1934,7 @@
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
@@ -1946,12 +1948,12 @@
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -1967,7 +1969,7 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
@@ -1981,12 +1983,12 @@
       "extraInfo": "Signs when needed",
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 15.0,
+          "from": 5,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -2002,12 +2004,12 @@
       "extraInfo": "OUT Shop 2",
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 15.0,
+          "from": 5,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -2023,12 +2025,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 55.0,
+      "price": 55,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 55.0,
+          "from": 10,
+          "to": 55,
           "by": "system_migration"
         }
       ],
@@ -2044,12 +2046,12 @@
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -2065,12 +2067,12 @@
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 15.0,
+          "from": 5,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -2086,12 +2088,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
+          "from": 10,
+          "to": 25,
           "by": "system_migration"
         }
       ],
@@ -2107,966 +2109,812 @@
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 50.0,
+      "price": 50,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 50.0,
+          "from": 20,
+          "to": 50,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_douglass_hanly_moir_17",
-      "businessId": "biz_douglass_hanly_moir_st_marys",
-      "roundId": "FRI1",
-      "order": 17,
-      "group": "ST MARYS QUEEN ST",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": "CONTRACT TERMINATED 27.7.26",
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 20.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 20.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": false
-    },
-    {
-      "id": "re_FRI1_terry_white_chemist_18",
+      "id": "re_FRI1_terry_white_chemist_17",
       "businessId": "biz_terry_white_chemist_st_marys",
       "roundId": "FRI1",
-      "order": 18,
+      "order": 17,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "IN/OUT Door & Tops outside",
       "extraInfo": "Due aug/oct/dec",
       "frequency": "M3 - W1",
       "irregular": true,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI1_skyes_hair_salon_19",
+      "id": "re_FRI1_skyes_hair_salon_18",
       "businessId": "biz_skyes_hair_salon_st_marys",
       "roundId": "FRI1",
-      "order": 19,
+      "order": 18,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "INSIDE/OUT/MIRROS",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 20.0,
+      "price": 20,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 20.0,
+          "from": 15,
+          "to": 20,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_instant_mega_cash_st_marys_20",
+      "id": "re_FRI1_instant_mega_cash_st_marys_19",
       "businessId": "biz_instant_mega_cash_st_marys_st_marys",
       "roundId": "FRI1",
-      "order": 20,
+      "order": 19,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 12.0,
-          "to": 15.0,
+          "from": 12,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_dentist_on_queen_21",
+      "id": "re_FRI1_dentist_on_queen_20",
       "businessId": "biz_dentist_on_queen_st_marys",
+      "roundId": "FRI1",
+      "order": 20,
+      "group": "ST MARYS QUEEN ST",
+      "jobDescription": "INSIDE/OUT",
+      "extraInfo": null,
+      "frequency": "FN WK 1 &3",
+      "irregular": true,
+      "price": 14,
+      "priceHistory": [],
+      "active": true
+    },
+    {
+      "id": "re_FRI1_st_marys_fish_market_21",
+      "businessId": "biz_st_marys_fish_market_st_marys",
       "roundId": "FRI1",
       "order": 21,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 14.0,
-      "priceHistory": [],
-      "active": true
-    },
-    {
-      "id": "re_FRI1_st_marys_fish_market_22",
-      "businessId": "biz_st_marys_fish_market_st_marys",
-      "roundId": "FRI1",
-      "order": 22,
-      "group": "ST MARYS QUEEN ST",
-      "jobDescription": "INSIDE/OUT",
-      "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 8.0,
+      "price": 8,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 8.0,
+          "from": 10,
+          "to": 8,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_ray_white_real_estate_23",
+      "id": "re_FRI1_ray_white_real_estate_22",
       "businessId": "biz_ray_white_real_estate_st_marys",
+      "roundId": "FRI1",
+      "order": 22,
+      "group": "ST MARYS QUEEN ST",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "FN WK 1 &3",
+      "irregular": true,
+      "price": 25,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 10,
+          "to": 25,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_FRI1_bz_tech_computers_23",
+      "businessId": "biz_bz_tech_computers_st_marys",
       "roundId": "FRI1",
       "order": 23,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 25.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI1_bz_tech_computers_24",
-      "businessId": "biz_bz_tech_computers_st_marys",
-      "roundId": "FRI1",
-      "order": 24,
-      "group": "ST MARYS QUEEN ST",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 7.0,
+      "price": 7,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 7.0,
+          "from": 25,
+          "to": 7,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_heavenly_celebrations_25",
+      "id": "re_FRI1_heavenly_celebrations_24",
       "businessId": "biz_heavenly_celebrations_st_marys",
       "roundId": "FRI1",
-      "order": 25,
+      "order": 24,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": "(PAYS QUARTERLY IN ADVANCE)",
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_untamed_flowers_26",
+      "id": "re_FRI1_untamed_flowers_25",
       "businessId": "biz_untamed_flowers_st_marys",
       "roundId": "FRI1",
-      "order": 26,
+      "order": 25,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE/DOORS",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 15.0,
+          "from": 30,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_mark_kelada_convey_27",
+      "id": "re_FRI1_mark_kelada_convey_26",
       "businessId": "biz_mark_kelada_convey_st_marys",
       "roundId": "FRI1",
-      "order": 27,
+      "order": 26,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 5.0,
+      "price": 5,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 5.0,
+          "from": 10,
+          "to": 5,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_aussie_home_loans_28",
+      "id": "re_FRI1_aussie_home_loans_27",
       "businessId": "biz_aussie_home_loans_st_marys",
       "roundId": "FRI1",
-      "order": 28,
+      "order": 27,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 20.0,
+      "price": 20,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 20.0,
+          "from": 15,
+          "to": 20,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_hair_options_29",
+      "id": "re_FRI1_hair_options_28",
       "businessId": "biz_hair_options_st_marys",
       "roundId": "FRI1",
-      "order": 29,
+      "order": 28,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_jp_colour_bar_30",
+      "id": "re_FRI1_jp_colour_bar_29",
       "businessId": "biz_jp_colour_bar_st_marys",
       "roundId": "FRI1",
-      "order": 30,
+      "order": 29,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE/TOPS +SIGN",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": false
     },
     {
-      "id": "re_FRI1_enhance_supplements_31",
+      "id": "re_FRI1_enhance_supplements_30",
       "businessId": "biz_enhance_supplements_st_marys",
       "roundId": "FRI1",
-      "order": 31,
+      "order": 30,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 8.0,
-          "to": 15.0,
+          "from": 8,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_anglicare_op_shop_32",
+      "id": "re_FRI1_anglicare_op_shop_31",
       "businessId": "biz_anglicare_op_shop_st_marys",
       "roundId": "FRI1",
-      "order": 32,
+      "order": 31,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 30.0,
+          "from": 15,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_hustled_pilates_33",
+      "id": "re_FRI1_hustled_pilates_32",
       "businessId": "biz_hustled_pilates_st_marys",
       "roundId": "FRI1",
-      "order": 33,
+      "order": 32,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": "Send pic of the windows like you do for better financial to Lori",
       "frequency": "M - W1",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
+          "from": 10,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_phone_centre_34",
+      "id": "re_FRI1_phone_centre_33",
       "businessId": "biz_phone_centre_st_marys",
       "roundId": "FRI1",
-      "order": 34,
+      "order": 33,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_thai_massage_35",
+      "id": "re_FRI1_thai_massage_34",
       "businessId": "biz_thai_massage_st_marys",
       "roundId": "FRI1",
-      "order": 35,
+      "order": 34,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE/DOORS",
       "extraInfo": "Do only when they open",
       "frequency": "M - W1",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI1_precision_specs_36",
+      "id": "re_FRI1_precision_specs_35",
       "businessId": "biz_precision_specs_st_marys",
       "roundId": "FRI1",
-      "order": 36,
+      "order": 35,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 10.0,
+          "from": 20,
+          "to": 10,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_ronnies_pizza_37",
+      "id": "re_FRI1_ronnies_pizza_36",
       "businessId": "biz_ronnies_pizza_st_marys",
       "roundId": "FRI1",
-      "order": 37,
+      "order": 36,
       "group": "MONFARVILLE ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI1_monfarville_post_office_38",
+      "id": "re_FRI1_monfarville_post_office_37",
       "businessId": "biz_monfarville_post_office_st_marys",
       "roundId": "FRI1",
-      "order": 38,
+      "order": 37,
       "group": "MONFARVILLE ST",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "M - W1",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON2_sapphire_wood_castle_hill_1",
-      "businessId": "biz_sapphire_wood_castle_hill_castle_hill",
-      "roundId": "MON2",
-      "order": 1,
-      "group": "CASTLEHILL HOME HUB SOUTH",
-      "jobDescription": "IN/OUT",
-      "extraInfo": null,
-      "frequency": "M - W2",
-      "irregular": false,
-      "price": 30.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 45.0,
-          "to": 30.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON2_snooze_furniture_2",
-      "businessId": "biz_snooze_furniture_castle_hill",
-      "roundId": "MON2",
-      "order": 2,
-      "group": "CASTLEHILL HOME HUB SOUTH",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "M - W2",
-      "irregular": false,
-      "price": 45.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 20.0,
-          "to": 45.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON2_oz_design_furniture_3",
-      "businessId": "biz_oz_design_furniture_castle_hill",
-      "roundId": "MON2",
-      "order": 3,
-      "group": "CASTLEHILL HOME HUB SOUTH",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "M - W2",
-      "irregular": false,
-      "price": 35.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 30.0,
-          "to": 35.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON2_howard_storage_4",
-      "businessId": "biz_howard_storage_castle_hill",
-      "roundId": "MON2",
-      "order": 4,
-      "group": "CASTLEHILL HOME HUB SOUTH",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": "Monthly starting Apr 2026",
-      "frequency": "M",
-      "irregular": false,
-      "price": 30.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 25.0,
-          "to": 30.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON2_early_settler_5",
-      "businessId": "biz_early_settler_castle_hill",
-      "roundId": "MON2",
-      "order": 5,
-      "group": "CASTLEHILL HOME HUB SOUTH",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "M - W2",
-      "irregular": false,
-      "price": 35.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 30.0,
-          "to": 35.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON2_lounge_lovers_6",
-      "businessId": "biz_lounge_lovers_castle_hill",
-      "roundId": "MON2",
-      "order": 6,
-      "group": "CASTLEHILL HOME HUB SOUTH",
-      "jobDescription": "IN/OUT",
-      "extraInfo": "Must take a photo, send to Lori",
-      "frequency": "M - W2",
-      "irregular": false,
-      "price": 40.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 20.0,
-          "to": 40.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON2_decor_rugs_7",
-      "businessId": "biz_decor_rugs_castle_hill",
-      "roundId": "MON2",
-      "order": 7,
-      "group": "CASTLEHILL HOME HUB SOUTH",
-      "jobDescription": "IN/OUT",
-      "extraInfo": null,
-      "frequency": "M - W2",
-      "irregular": false,
-      "price": 30.0,
-      "priceHistory": [],
-      "active": true
-    },
-    {
-      "id": "re_MON2_coco_beautibar_8",
+      "id": "re_MON2_coco_beautibar_1",
       "businessId": "biz_coco_beautibar_minchinbury",
       "roundId": "MON2",
-      "order": 8,
+      "order": 1,
       "group": "MINCHINBURY",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 90.0,
-          "to": 35.0,
+          "from": 90,
+          "to": 35,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_xs_exspresso_9",
-      "businessId": "biz_xs_exspresso_minchinbury",
+      "id": "re_MON2_xs_espresso_minchinbury_2",
+      "businessId": "biz_xs_espresso_minchinbury_minchinbury",
       "roundId": "MON2",
-      "order": 9,
+      "order": 2,
       "group": "MINCHINBURY",
       "jobDescription": "OUT/INSIDE OF DOOR",
-      "extraInfo": null,
+      "extraInfo": "Outside and inside doors. Do bottoms in/out if possible.",
       "frequency": "W",
       "irregular": false,
-      "price": 65.0,
-      "priceHistory": [],
+      "price": 65,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 65,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
-      "id": "re_MON2_soulte_bakery_10",
+      "id": "re_MON2_soulte_bakery_3",
       "businessId": "biz_soulte_bakery_minchinbury",
       "roundId": "MON2",
-      "order": 10,
+      "order": 3,
       "group": "MINCHINBURY",
       "jobDescription": "IN/OUT/BAKERY GLASS",
       "extraInfo": "TO BE DONE EITHER 5.30AM OR AFTER 5PM",
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 100.0,
+      "price": 100,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 70.0,
-          "to": 100.0,
+          "from": 70,
+          "to": 100,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_st_marys_hotel_11",
+      "id": "re_MON2_st_marys_hotel_4",
       "businessId": "biz_st_marys_hotel_st_marys",
       "roundId": "MON2",
-      "order": 11,
+      "order": 4,
       "group": "ST MARYS",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 70.0,
+      "price": 70,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON2_adler_sheet_metal_12",
+      "id": "re_MON2_adler_sheet_metal_5",
       "businessId": "biz_adler_sheet_metal_st_marys",
       "roundId": "MON2",
-      "order": 12,
+      "order": 5,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 35.0,
+          "from": 5,
+          "to": 35,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_xs_espresso_plumpton_13",
+      "id": "re_MON2_xs_espresso_plumpton_6",
       "businessId": "biz_xs_espresso_plumpton_plumpton",
       "roundId": "MON2",
-      "order": 13,
+      "order": 6,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 35.0,
+          "from": 15,
+          "to": 35,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_thaitory_plumpton_14",
+      "id": "re_MON2_thaitory_plumpton_7",
       "businessId": "biz_thaitory_plumpton_plumpton",
       "roundId": "MON2",
-      "order": 14,
+      "order": 7,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_gongcha_plumpton_15",
+      "id": "re_MON2_gongcha_plumpton_8",
       "businessId": "biz_gongcha_plumpton_plumpton",
       "roundId": "MON2",
-      "order": 15,
+      "order": 8,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_health_partner_plumpton_16",
+      "id": "re_MON2_health_partner_plumpton_9",
       "businessId": "biz_health_partner_plumpton_plumpton",
       "roundId": "MON2",
-      "order": 16,
+      "order": 9,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "OUTSIDE",
       "extraInfo": "Only transparent windows",
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 35.0,
+          "from": 25,
+          "to": 35,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_bidwill_tobacconist_17",
+      "id": "re_MON2_bidwill_tobacconist_10",
       "businessId": "biz_bidwill_tobacconist_bidwill",
       "roundId": "MON2",
-      "order": 17,
+      "order": 10,
       "group": "BIDWILL SQUARE",
       "jobDescription": "IN/OUT/door/Fridges",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON2_instant_mega_cash_st_marys_18",
+      "id": "re_MON2_instant_mega_cash_st_marys_11",
       "businessId": "biz_instant_mega_cash_st_marys_st_marys",
       "roundId": "MON2",
-      "order": 18,
+      "order": 11,
       "group": "MARKET PLACE",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 12.0,
-          "to": 10.0,
+          "from": 12,
+          "to": 10,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_morries_phone_repairs_emerton_19",
+      "id": "re_MON2_morries_phone_repairs_emerton_12",
       "businessId": "biz_morries_phone_repairs_emerton_emerton",
       "roundId": "MON2",
-      "order": 19,
+      "order": 12,
       "group": "MARKET PLACE",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 20.0,
+      "price": 20,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON2_cartridge_world_20",
+      "id": "re_MON2_cartridge_world_13",
       "businessId": "biz_cartridge_world_st_marys",
       "roundId": "MON2",
-      "order": 20,
+      "order": 13,
       "group": "ST MARYS",
       "jobDescription": "IN/OUT",
       "extraInfo": "Send docket to Lori",
       "frequency": "M - W2",
       "irregular": false,
-      "price": 22.0,
+      "price": 22,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON2_st_marys_prestige_body_repairs_21",
+      "id": "re_MON2_st_marys_prestige_body_repairs_14",
       "businessId": "biz_st_marys_prestige_body_repairs_st_marys",
       "roundId": "MON2",
-      "order": 21,
+      "order": 14,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE",
       "extraInfo": "6mths In/out $65: closed temp due to fire",
       "frequency": "M - W2",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 30.0,
+          "from": 15,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": false
     },
     {
-      "id": "re_MON2_broasters_chicken_st_marys_22",
+      "id": "re_MON2_broasters_chicken_st_marys_15",
       "businessId": "biz_broasters_chicken_st_marys_st_marys",
       "roundId": "MON2",
-      "order": 22,
+      "order": 15,
       "group": "ST MARYS",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 40.0,
+      "price": 40,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 40.0,
+          "from": 35,
+          "to": 40,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_tag_real_estate_st_marys_23",
+      "id": "re_MON2_tag_real_estate_st_marys_16",
       "businessId": "biz_tag_real_estate_st_marys_st_marys",
       "roundId": "MON2",
-      "order": 23,
+      "order": 16,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 40.0,
-          "to": 25.0,
+          "from": 40,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_health_smart_pharmacy_24",
+      "id": "re_MON2_health_smart_pharmacy_17",
       "businessId": "biz_health_smart_pharmacy_st_marys",
       "roundId": "MON2",
-      "order": 24,
+      "order": 17,
       "group": "ST MARYS",
       "jobDescription": "IN/OUT/door",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_laing_simmons_ropes_crossing_25",
+      "id": "re_MON2_laing_simmons_ropes_crossing_18",
       "businessId": "biz_laing_simmons_ropes_crossing_ropes_crossing",
       "roundId": "MON2",
-      "order": 25,
+      "order": 18,
       "group": "ROPES CROSSING",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON2_dee_s_charcoal_chicken_ropes_crossing_26",
+      "id": "re_MON2_dee_s_charcoal_chicken_ropes_crossing_19",
       "businessId": "biz_dee_s_charcoal_chicken_ropes_crossing_ropes_crossing",
       "roundId": "MON2",
-      "order": 26,
+      "order": 19,
       "group": "ROPES CROSSING",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": false
     },
     {
-      "id": "re_MON2_laing_simmons_caddens_corner_27",
+      "id": "re_MON2_laing_simmons_caddens_corner_20",
       "businessId": "biz_laing_simmons_caddens_corner_caddens",
       "roundId": "MON2",
-      "order": 27,
+      "order": 20,
       "group": "CADDENS CORNER",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 25.0,
+          "from": 15,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON2_product_of_italy_minchinbury_28",
+      "id": "re_MON2_product_of_italy_minchinbury_21",
       "businessId": "biz_product_of_italy_minchinbury_minchinbury",
       "roundId": "MON2",
-      "order": 28,
+      "order": 21,
       "group": "MINCHINBURY",
       "jobDescription": "IN/OUT",
-      "extraInfo": "EVERY 3 WKS",
-      "frequency": "90",
-      "irregular": false,
-      "price": 0.0,
+      "extraInfo": null,
+      "frequency": "EVERY 3 WKS",
+      "irregular": true,
+      "price": 90,
       "priceHistory": [],
       "active": true
     },
@@ -3077,15 +2925,15 @@
       "order": 1,
       "group": "PENRITH",
       "jobDescription": "INSIDE/OUT",
-      "extraInfo": "See Alarm details below",
+      "extraInfo": "Lockbox & Alarm: 5759 (rear door)",
       "frequency": "M - W2",
       "irregular": false,
-      "price": 145.0,
+      "price": 145,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 40.0,
-          "to": 145.0,
+          "from": 40,
+          "to": 145,
           "by": "system_migration"
         }
       ],
@@ -3098,519 +2946,470 @@
       "order": 2,
       "group": "PENRITH",
       "jobDescription": "OUTSIDE/inside entrance.",
-      "extraInfo": "Refer notes below to contact",
+      "extraInfo": "Start on outside (staff arrive 8:30am). Contact: Julius 0459 051 938",
       "frequency": "M - W2",
       "irregular": false,
-      "price": 40.0,
+      "price": 40,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 40.0,
+          "from": 30,
+          "to": 40,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_zahra_s_pizza_3",
-      "businessId": "biz_zahra_s_pizza_st_marys",
+      "id": "re_FRI2_century_21_real_estate_3",
+      "businessId": "biz_century_21_real_estate_st_marys",
       "roundId": "FRI2",
       "order": 3,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
-      "frequency": "F/N WK2&4",
+      "frequency": "W",
       "irregular": false,
-      "price": 15.0,
-      "priceHistory": [],
+      "price": 30,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 10,
+          "to": 30,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
-      "id": "re_FRI2_century_21_real_estate_4",
-      "businessId": "biz_century_21_real_estate_st_marys",
+      "id": "re_FRI2_compassionate_funerals_4",
+      "businessId": "biz_compassionate_funerals_st_marys",
       "roundId": "FRI2",
       "order": 4,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
-      "frequency": "W",
-      "irregular": false,
-      "price": 30.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 30.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI2_compassionate_funerals_5",
-      "businessId": "biz_compassionate_funerals_st_marys",
-      "roundId": "FRI2",
-      "order": 5,
-      "group": "ST MARYS",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI2_mortgage_choice_6",
+      "id": "re_FRI2_mortgage_choice_5",
       "businessId": "biz_mortgage_choice_st_marys",
       "roundId": "FRI2",
-      "order": 6,
+      "order": 5,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI2_smtc_town_centre_7",
+      "id": "re_FRI2_smtc_town_centre_6",
       "businessId": "biz_smtc_town_centre_st_marys",
       "roundId": "FRI2",
-      "order": 7,
+      "order": 6,
       "group": "ST MARYS",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
+          "from": 10,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_instant_mega_cash_st_marys_8",
+      "id": "re_FRI2_instant_mega_cash_st_marys_7",
       "businessId": "biz_instant_mega_cash_st_marys_st_marys",
       "roundId": "FRI2",
-      "order": 8,
+      "order": 7,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 12.0,
-          "to": 15.0,
+          "from": 12,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_jennica_nails_9",
+      "id": "re_FRI2_jennica_nails_8",
       "businessId": "biz_jennica_nails_st_marys",
       "roundId": "FRI2",
-      "order": 9,
+      "order": 8,
       "group": "ST MARYS",
       "jobDescription": "INSIDE/OUT/SIGN",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 25.0,
+          "from": 15,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_ned_s_butchery_10",
+      "id": "re_FRI2_ned_s_butchery_9",
       "businessId": "biz_ned_s_butchery_st_marys",
       "roundId": "FRI2",
-      "order": 10,
+      "order": 9,
       "group": "ST MARYS",
       "jobDescription": "Out + 2 Inside Panels",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 20.0,
+      "price": 20,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 20.0,
+          "from": 30,
+          "to": 20,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_kingsman_supermarket_11",
+      "id": "re_FRI2_kingsman_supermarket_10",
       "businessId": "biz_kingsman_supermarket_st_marys",
       "roundId": "FRI2",
-      "order": 11,
+      "order": 10,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_st_marys_fish_market_12",
+      "id": "re_FRI2_st_marys_fish_market_11",
       "businessId": "biz_st_marys_fish_market_st_marys",
+      "roundId": "FRI2",
+      "order": 11,
+      "group": "ST MARYS",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "W",
+      "irregular": false,
+      "price": 8,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 10,
+          "to": 8,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_FRI2_finders_keepers_12",
+      "businessId": "biz_finders_keepers_st_marys",
       "roundId": "FRI2",
       "order": 12,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
-      "frequency": "W",
-      "irregular": false,
-      "price": 8.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 8.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI2_finders_keepers_13",
-      "businessId": "biz_finders_keepers_st_marys",
-      "roundId": "FRI2",
-      "order": 13,
-      "group": "ST MARYS",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_revolution_gym_14",
-      "businessId": "biz_revolution_gym_st_marys",
-      "roundId": "FRI2",
-      "order": 14,
-      "group": "ST MARYS",
-      "jobDescription": "IN/OUT",
-      "extraInfo": null,
-      "frequency": "M - W2",
-      "irregular": false,
-      "price": 35.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 35.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI2_better_financial_tomorrow_15",
+      "id": "re_FRI2_better_financial_tomorrow_13",
       "businessId": "biz_better_financial_tomorrow_st_marys",
       "roundId": "FRI2",
-      "order": 15,
+      "order": 13,
       "group": "ST MARYS",
       "jobDescription": "OUTSIDE",
       "extraInfo": "Send pic of windows- like Lounge lovers, to Lori",
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 50.0,
-          "to": 15.0,
+          "from": 50,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_morris_pharmacy_16",
+      "id": "re_FRI2_morris_pharmacy_14",
       "businessId": "biz_morris_pharmacy_st_marys",
       "roundId": "FRI2",
-      "order": 16,
+      "order": 14,
       "group": "ST MARYS SYDNEY STREET",
       "jobDescription": "IN/OUT-LOWER/Inc Tops monthly",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 25.0,
+          "from": 5,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_sydney_st_medical_centre_17",
+      "id": "re_FRI2_sydney_st_medical_centre_15",
       "businessId": "biz_sydney_st_medical_centre_st_marys",
       "roundId": "FRI2",
-      "order": 17,
+      "order": 15,
       "group": "ST MARYS SYDNEY STREET",
       "jobDescription": "IN/OUT/TOPS",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 25.0,
+          "from": 20,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_diamond_dog_18",
+      "id": "re_FRI2_diamond_dog_16",
       "businessId": "biz_diamond_dog_st_marys",
       "roundId": "FRI2",
-      "order": 18,
+      "order": 16,
       "group": "ST MARYS SYDNEY STREET",
       "jobDescription": "Standard Clean",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI2_troys_school_clothing_19",
+      "id": "re_FRI2_troys_school_clothing_17",
       "businessId": "biz_troys_school_clothing_st_marys",
       "roundId": "FRI2",
-      "order": 19,
+      "order": 17,
       "group": "ST MARYS SYDNEY STREET",
       "jobDescription": "Standard Clean",
       "extraInfo": "*price increase. Explain no increase in over 5yrs",
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 10.0,
+          "from": 20,
+          "to": 10,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_enhance_supplements_20",
+      "id": "re_FRI2_enhance_supplements_18",
       "businessId": "biz_enhance_supplements_st_marys",
+      "roundId": "FRI2",
+      "order": 18,
+      "group": "ST MARYS QUEEN ST",
+      "jobDescription": "OUTSIDE/DOOR",
+      "extraInfo": null,
+      "frequency": "W",
+      "irregular": false,
+      "price": 15,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 8,
+          "to": 15,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_FRI2_anglicare_op_shop_19",
+      "businessId": "biz_anglicare_op_shop_st_marys",
+      "roundId": "FRI2",
+      "order": 19,
+      "group": "ST MARYS QUEEN ST",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "W",
+      "irregular": false,
+      "price": 15,
+      "priceHistory": [],
+      "active": true
+    },
+    {
+      "id": "re_FRI2_heavenly_celebrations_20",
+      "businessId": "biz_heavenly_celebrations_st_marys",
       "roundId": "FRI2",
       "order": 20,
       "group": "ST MARYS QUEEN ST",
-      "jobDescription": "OUTSIDE/DOOR",
+      "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 8.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_anglicare_op_shop_21",
-      "businessId": "biz_anglicare_op_shop_st_marys",
+      "id": "re_FRI2_mark_kelada_convey_21",
+      "businessId": "biz_mark_kelada_convey_st_marys",
       "roundId": "FRI2",
       "order": 21,
       "group": "ST MARYS QUEEN ST",
-      "jobDescription": "OUTSIDE",
+      "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
-      "priceHistory": [],
+      "price": 5,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 10,
+          "to": 5,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
-      "id": "re_FRI2_heavenly_celebrations_22",
-      "businessId": "biz_heavenly_celebrations_st_marys",
+      "id": "re_FRI2_hair_options_22",
+      "businessId": "biz_hair_options_st_marys",
       "roundId": "FRI2",
       "order": 22,
       "group": "ST MARYS QUEEN ST",
-      "jobDescription": "OUTSIDE",
+      "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_mark_kelada_convey_23",
-      "businessId": "biz_mark_kelada_convey_st_marys",
-      "roundId": "FRI2",
-      "order": 23,
-      "group": "ST MARYS QUEEN ST",
-      "jobDescription": "OUTSIDE/DOOR",
-      "extraInfo": null,
-      "frequency": "W",
-      "irregular": false,
-      "price": 5.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 5.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI2_hair_trauma_kylies_hair_salon_24",
-      "businessId": "biz_hair_trauma_kylies_hair_salon_st_marys",
-      "roundId": "FRI2",
-      "order": 24,
-      "group": "ST MARYS QUEEN ST",
-      "jobDescription": "OUTSIDE/DOOR",
-      "extraInfo": "Call DAD_ he seems to know the new name but cant remember",
-      "frequency": "M - W2",
-      "irregular": false,
-      "price": 15.0,
-      "priceHistory": [],
-      "active": true
-    },
-    {
-      "id": "re_FRI2_hair_options_25",
-      "businessId": "biz_hair_options_st_marys",
-      "roundId": "FRI2",
-      "order": 25,
-      "group": "ST MARYS QUEEN ST",
-      "jobDescription": "OUTSIDE/DOOR",
-      "extraInfo": null,
-      "frequency": "W",
-      "irregular": false,
-      "price": 15.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI2_the_kai_drop_26",
+      "id": "re_FRI2_the_kai_drop_23",
       "businessId": "biz_the_kai_drop_st_marys",
       "roundId": "FRI2",
-      "order": 26,
+      "order": 23,
       "group": "ST MARYS QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "F/N",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_ronnies_pizza_27",
+      "id": "re_FRI2_ronnies_pizza_24",
       "businessId": "biz_ronnies_pizza_st_marys",
       "roundId": "FRI2",
-      "order": 27,
+      "order": 24,
       "group": "MONFARVILLE ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI2_chemist_28",
+      "id": "re_FRI2_chemist_25",
       "businessId": "biz_chemist_st_marys",
       "roundId": "FRI2",
-      "order": 28,
+      "order": 25,
       "group": "MONFARVILLE ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "M - W2",
       "irregular": false,
-      "price": 8.0,
+      "price": 8,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 8.0,
+          "from": 10,
+          "to": 8,
           "by": "system_migration"
         }
       ],
@@ -3626,12 +3425,12 @@
       "extraInfo": null,
       "frequency": "M - W3",
       "irregular": true,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 35.0,
+          "from": 30,
+          "to": 35,
           "by": "system_migration"
         }
       ],
@@ -3647,12 +3446,12 @@
       "extraInfo": null,
       "frequency": "M - W3",
       "irregular": true,
-      "price": 45.0,
+      "price": 45,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 45.0,
+          "from": 20,
+          "to": 45,
           "by": "system_migration"
         }
       ],
@@ -3668,12 +3467,12 @@
       "extraInfo": "*explain price increase",
       "frequency": "M - W3",
       "irregular": true,
-      "price": 55.0,
+      "price": 55,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 55.0,
+          "from": 30,
+          "to": 55,
           "by": "system_migration"
         }
       ],
@@ -3689,12 +3488,12 @@
       "extraInfo": "Must take a photo, send to Lori",
       "frequency": "M - W3",
       "irregular": true,
-      "price": 40.0,
+      "price": 40,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 40.0,
+          "from": 20,
+          "to": 40,
           "by": "system_migration"
         }
       ],
@@ -3710,7 +3509,7 @@
       "extraInfo": null,
       "frequency": "M2 - W3",
       "irregular": true,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": true
     },
@@ -3724,125 +3523,125 @@
       "extraInfo": null,
       "frequency": "M - W3",
       "irregular": true,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 45.0,
-          "to": 30.0,
+          "from": 45,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON3_howard_storage_7",
-      "businessId": "biz_howard_storage_castle_hill",
-      "roundId": "MON3",
-      "order": 7,
-      "group": "CASTLEHILL HOME HUB SOUTH",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": "Monthly starting Apr 2026",
-      "frequency": "M - W3",
-      "irregular": true,
-      "price": 30.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 25.0,
-          "to": 30.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON3_beacon_lighting_8",
+      "id": "re_MON3_beacon_lighting_7",
       "businessId": "biz_beacon_lighting_castle_hill",
       "roundId": "MON3",
-      "order": 8,
+      "order": 7,
       "group": "CASTLEHILL HOME HUB N",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 45.0,
-          "to": 15.0,
+          "from": 45,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON3_beds_dreams_9",
+      "id": "re_MON3_beds_dreams_8",
       "businessId": "biz_beds_dreams_castle_hill",
       "roundId": "MON3",
-      "order": 9,
+      "order": 8,
       "group": "CASTLEHILL HOME HUB N",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "M - W3",
       "irregular": true,
-      "price": 45.0,
+      "price": 45,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 45.0,
+          "from": 30,
+          "to": 45,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON3_ims_windows_10",
-      "businessId": "biz_ims_windows_castle_hill",
-      "roundId": "MON3",
-      "order": 10,
-      "group": "CASTLEHILL HOME HUB N",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": "TBC- DAD TO TALK TO OWNER",
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 25.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 40.0,
-          "to": 25.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON3_carpet_call_11",
+      "id": "re_MON3_carpet_call_9",
       "businessId": "biz_carpet_call_castle_hill",
       "roundId": "MON3",
-      "order": 11,
+      "order": 9,
       "group": "CASTLEHILL HOME HUB N",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 60.0,
-          "to": 30.0,
+          "from": 60,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON3_xs_espresso_plumpton_12",
+      "id": "re_MON3_xs_espresso_plumpton_10",
       "businessId": "biz_xs_espresso_plumpton_plumpton",
+      "roundId": "MON3",
+      "order": 10,
+      "group": "PLUMPTON MARKET PLACE",
+      "jobDescription": "IN/OUT",
+      "extraInfo": null,
+      "frequency": "W",
+      "irregular": false,
+      "price": 35,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 15,
+          "to": 35,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_MON3_post_office_plumpton_11",
+      "businessId": "biz_post_office_plumpton_plumpton",
+      "roundId": "MON3",
+      "order": 11,
+      "group": "PLUMPTON MARKET PLACE",
+      "jobDescription": "IN/OUT",
+      "extraInfo": null,
+      "frequency": "FN WK 1 &3",
+      "irregular": true,
+      "price": 25,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 25,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_MON3_thaitory_plumpton_12",
+      "businessId": "biz_thaitory_plumpton_plumpton",
       "roundId": "MON3",
       "order": 12,
       "group": "PLUMPTON MARKET PLACE",
@@ -3850,20 +3649,20 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 35.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 35.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON3_post_office_plumpton_13",
-      "businessId": "biz_post_office_plumpton_plumpton",
+      "id": "re_MON3_pizza_bakery_plumpton_13",
+      "businessId": "biz_pizza_bakery_plumpton_plumpton",
       "roundId": "MON3",
       "order": 13,
       "group": "PLUMPTON MARKET PLACE",
@@ -3871,146 +3670,160 @@
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 25.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 30.0,
-          "to": 25.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON3_thaitory_plumpton_14",
-      "businessId": "biz_thaitory_plumpton_plumpton",
-      "roundId": "MON3",
-      "order": 14,
-      "group": "PLUMPTON MARKET PLACE",
-      "jobDescription": "IN/OUT",
-      "extraInfo": null,
-      "frequency": "W",
-      "irregular": false,
-      "price": 30.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON3_pizza_bakery_plumpton_15",
-      "businessId": "biz_pizza_bakery_plumpton_plumpton",
-      "roundId": "MON3",
-      "order": 15,
-      "group": "PLUMPTON MARKET PLACE",
-      "jobDescription": "IN/OUT",
-      "extraInfo": null,
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON3_instant_mega_cash_emerton_16",
+      "id": "re_MON3_instant_mega_cash_emerton_14",
       "businessId": "biz_instant_mega_cash_emerton_emerton",
       "roundId": "MON3",
-      "order": 16,
+      "order": 14,
       "group": "EMERTON MARKET PLACE",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 10.0,
+          "from": 20,
+          "to": 10,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON3_rooty_hill_medical_centre_17",
+      "id": "re_MON3_rooty_hill_medical_centre_15",
       "businessId": "biz_rooty_hill_medical_centre_rooty_hill",
       "roundId": "MON3",
-      "order": 17,
+      "order": 15,
       "group": "ROOTY HILL",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "FN WK 1 &3",
       "irregular": true,
-      "price": 55.0,
+      "price": 55,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 55.0,
+          "from": 30,
+          "to": 55,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON3_xs_exspresso_18",
-      "businessId": "biz_xs_exspresso_minchinbury",
+      "id": "re_MON3_xs_espresso_minchinbury_16",
+      "businessId": "biz_xs_espresso_minchinbury_minchinbury",
       "roundId": "MON3",
-      "order": 18,
+      "order": 16,
       "group": "MINCHINBURY",
       "jobDescription": "OUT/INSIDE OF DOOR",
-      "extraInfo": null,
+      "extraInfo": "Outside and inside doors. Do bottoms in/out if possible.",
       "frequency": "W",
       "irregular": false,
-      "price": 65.0,
-      "priceHistory": [],
+      "price": 65,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 65,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
-      "id": "re_MON3_dee_s_charcoal_chicken_minchinbury_19",
+      "id": "re_MON3_dee_s_charcoal_chicken_minchinbury_17",
       "businessId": "biz_dee_s_charcoal_chicken_minchinbury_minchinbury",
       "roundId": "MON3",
-      "order": 19,
+      "order": 17,
       "group": "MINCHINBURY",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": false
     },
     {
-      "id": "re_MON3_product_of_italy_minchinbury_20",
-      "businessId": "biz_product_of_italy_minchinbury_minchinbury",
+      "id": "re_MON3_nick_scali_store_18",
+      "businessId": "biz_nick_scali_store_prospect",
       "roundId": "MON3",
-      "order": 20,
-      "group": "MINCHINBURY",
-      "jobDescription": "IN/OUT",
-      "extraInfo": "EVERY 3 WKS",
-      "frequency": "Weekly",
-      "irregular": false,
-      "price": 90.0,
-      "priceHistory": [],
+      "order": 18,
+      "group": "Prospect Home Base",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "M - W3",
+      "irregular": true,
+      "price": 60,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 35,
+          "to": 60,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
-      "id": "re_MON3_nick_scali_store_21",
-      "businessId": "biz_nick_scali_store_prospect",
+      "id": "re_MON3_plush_19",
+      "businessId": "biz_plush_prospect",
+      "roundId": "MON3",
+      "order": 19,
+      "group": "Prospect Home Base",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "M - W3",
+      "irregular": true,
+      "price": 35,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 35,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_MON3_forty_winks_prospect_20",
+      "businessId": "biz_forty_winks_prospect_prospect",
+      "roundId": "MON3",
+      "order": 20,
+      "group": "Prospect Home Base",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": "In/out every 2mth (JULY/SEPT/NOV/JAN/MAR/MAY/JULY",
+      "frequency": "M - W3",
+      "irregular": true,
+      "price": 50,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 50,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_MON3_beaumont_tiles_21",
+      "businessId": "biz_beaumont_tiles_prospect",
       "roundId": "MON3",
       "order": 21,
       "group": "Prospect Home Base",
@@ -4018,75 +3831,12 @@
       "extraInfo": null,
       "frequency": "M - W3",
       "irregular": true,
-      "price": 60.0,
+      "price": 50,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 60.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON3_plush_22",
-      "businessId": "biz_plush_prospect",
-      "roundId": "MON3",
-      "order": 22,
-      "group": "Prospect Home Base",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "M - W3",
-      "irregular": true,
-      "price": 35.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 30.0,
-          "to": 35.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON3_forty_winks_prospect_23",
-      "businessId": "biz_forty_winks_prospect_prospect",
-      "roundId": "MON3",
-      "order": 23,
-      "group": "Prospect Home Base",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": "In/out every 2mth (JULY/SEPT/NOV/JAN/MAR/MAY/JULY",
-      "frequency": "M - W3",
-      "irregular": true,
-      "price": 50.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 30.0,
-          "to": 50.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON3_beaumont_tiles_24",
-      "businessId": "biz_beaumont_tiles_prospect",
-      "roundId": "MON3",
-      "order": 24,
-      "group": "Prospect Home Base",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "M - W3",
-      "irregular": true,
-      "price": 50.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 40.0,
-          "to": 50.0,
+          "from": 40,
+          "to": 50,
           "by": "system_migration"
         }
       ],
@@ -4102,12 +3852,12 @@
       "extraInfo": "Start outside first.",
       "frequency": "M - W3",
       "irregular": true,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 35.0,
+          "from": 5,
+          "to": 35,
           "by": "system_migration"
         }
       ],
@@ -4123,7 +3873,7 @@
       "extraInfo": "Centre requires all cleaning start by 6am and out by 7am. Sign in to Security",
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [],
       "active": true
     },
@@ -4137,12 +3887,12 @@
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 10.0,
+          "from": 35,
+          "to": 10,
           "by": "system_migration"
         }
       ],
@@ -4158,12 +3908,12 @@
       "extraInfo": "$40 bottom only. With Top $70",
       "frequency": "M - W3",
       "irregular": true,
-      "price": 40.0,
+      "price": 40,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 40.0,
+          "from": 10,
+          "to": 40,
           "by": "system_migration"
         }
       ],
@@ -4179,12 +3929,12 @@
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 30.0,
+          "from": 10,
+          "to": 30,
           "by": "system_migration"
         }
       ],
@@ -4200,188 +3950,188 @@
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI3_essential_locksmiths_7",
-      "businessId": "biz_essential_locksmiths_st_marys",
-      "roundId": "FRI3",
-      "order": 7,
-      "group": "ST MARYS QUEEN ST ARCADE",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 15.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI3_money_plus_8",
+      "id": "re_FRI3_money_plus_7",
       "businessId": "biz_money_plus_st_marys",
       "roundId": "FRI3",
-      "order": 8,
+      "order": 7,
       "group": "ST MARYS(village side)",
       "jobDescription": "INSIDE/OUT/tellers",
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 20.0,
+      "price": 20,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI3_douglass_hanly_moir_9",
-      "businessId": "biz_douglass_hanly_moir_st_marys",
-      "roundId": "FRI3",
-      "order": 9,
-      "group": "ST MARYS(village side)",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": "CONTRACT TERMINATED 27.7.26",
-      "frequency": "F/N WK 1| WK 3",
-      "irregular": true,
-      "price": 20.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 20.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": false
-    },
-    {
-      "id": "re_FRI3_frenz_cafe_10",
+      "id": "re_FRI3_frenz_cafe_8",
       "businessId": "biz_frenz_cafe_st_marys",
       "roundId": "FRI3",
-      "order": 10,
+      "order": 8,
       "group": "ST MARYS(village side)",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_aussie_home_loans_11",
+      "id": "re_FRI3_aussie_home_loans_9",
       "businessId": "biz_aussie_home_loans_st_marys",
       "roundId": "FRI3",
-      "order": 11,
+      "order": 9,
       "group": "ST MARYS(village side)",
       "jobDescription": "OUTSIDE",
       "extraInfo": "In/Out $30 IN/Out/Office $45",
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 20.0,
+      "price": 20,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 20.0,
+          "from": 15,
+          "to": 20,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_mark_kelada_convey_12",
+      "id": "re_FRI3_mark_kelada_convey_10",
       "businessId": "biz_mark_kelada_convey_st_marys",
       "roundId": "FRI3",
-      "order": 12,
+      "order": 10,
       "group": "ST MARYS(village side)",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 5.0,
+      "price": 5,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 5.0,
+          "from": 10,
+          "to": 5,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_untamed_flowers_13",
+      "id": "re_FRI3_untamed_flowers_11",
       "businessId": "biz_untamed_flowers_st_marys",
       "roundId": "FRI3",
-      "order": 13,
+      "order": 11,
       "group": "ST MARYS(village side)",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 15.0,
+          "from": 30,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_michael_o_doherty_solicitors_14",
+      "id": "re_FRI3_michael_o_doherty_solicitors_12",
       "businessId": "biz_michael_o_doherty_solicitors_st_marys",
       "roundId": "FRI3",
-      "order": 14,
+      "order": 12,
       "group": "ST MARYS(village side)",
       "jobDescription": "?",
       "extraInfo": null,
       "frequency": "M2 - W3",
       "irregular": true,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI3_heavenly_celebrations_15",
+      "id": "re_FRI3_heavenly_celebrations_13",
       "businessId": "biz_heavenly_celebrations_st_marys",
       "roundId": "FRI3",
-      "order": 15,
+      "order": 13,
       "group": "ST MARYS(village side)",
       "jobDescription": "OUTSIDE",
       "extraInfo": "PAYS QUARTERLY IN ADVANCE",
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_ray_white_real_estate_16",
+      "id": "re_FRI3_ray_white_real_estate_14",
       "businessId": "biz_ray_white_real_estate_st_marys",
+      "roundId": "FRI3",
+      "order": 14,
+      "group": "ST MARYS(village side)",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "F/N WK 1| WK 3",
+      "irregular": true,
+      "price": 25,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 10,
+          "to": 25,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_FRI3_century_21_real_estate_15",
+      "businessId": "biz_century_21_real_estate_st_marys",
+      "roundId": "FRI3",
+      "order": 15,
+      "group": "ST MARYS(village side)",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "W",
+      "irregular": false,
+      "price": 30,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 10,
+          "to": 30,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_FRI3_tax_today_16",
+      "businessId": "biz_tax_today_st_marys",
       "roundId": "FRI3",
       "order": 16,
       "group": "ST MARYS(village side)",
@@ -4389,139 +4139,132 @@
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 25.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_century_21_real_estate_17",
-      "businessId": "biz_century_21_real_estate_st_marys",
-      "roundId": "FRI3",
-      "order": 17,
-      "group": "ST MARYS(village side)",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "W",
-      "irregular": false,
-      "price": 30.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 30.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI3_tax_today_18",
-      "businessId": "biz_tax_today_st_marys",
-      "roundId": "FRI3",
-      "order": 18,
-      "group": "ST MARYS(village side)",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "F/N WK 1| WK 3",
-      "irregular": true,
-      "price": 15.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI3_mortgage_choice_19",
+      "id": "re_FRI3_mortgage_choice_17",
       "businessId": "biz_mortgage_choice_st_marys",
       "roundId": "FRI3",
-      "order": 19,
+      "order": 17,
       "group": "ST MARYS(village side)",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI3_laing_simmons_st_marys_20",
+      "id": "re_FRI3_laing_simmons_st_marys_18",
       "businessId": "biz_laing_simmons_st_marys_st_marys",
       "roundId": "FRI3",
-      "order": 20,
+      "order": 18,
       "group": "ST MARYS(village side)",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": "Out + In Door (Signs when needed 2M)",
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 15.0,
+          "from": 5,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_laing_simmons_st_marys_21",
+      "id": "re_FRI3_laing_simmons_st_marys_19",
       "businessId": "biz_laing_simmons_st_marys_st_marys",
       "roundId": "FRI3",
-      "order": 21,
+      "order": 19,
       "group": "ST MARYS(village side)",
       "jobDescription": "OUTSIDE",
       "extraInfo": "OUT Shop 2",
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 15.0,
+          "from": 5,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_smtc_town_centre_22",
+      "id": "re_FRI3_smtc_town_centre_20",
       "businessId": "biz_smtc_town_centre_st_marys",
       "roundId": "FRI3",
-      "order": 22,
+      "order": 20,
       "group": "ST MARYS(village side)",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
+          "from": 10,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_hair_options_23",
+      "id": "re_FRI3_hair_options_21",
       "businessId": "biz_hair_options_st_marys",
+      "roundId": "FRI3",
+      "order": 21,
+      "group": "QUEEN ST",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "W",
+      "irregular": false,
+      "price": 15,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 10,
+          "to": 15,
+          "by": "system_migration"
+        }
+      ],
+      "active": true
+    },
+    {
+      "id": "re_FRI3_jp_colour_bar_22",
+      "businessId": "biz_jp_colour_bar_st_marys",
+      "roundId": "FRI3",
+      "order": 22,
+      "group": "QUEEN ST",
+      "jobDescription": "OUTSIDE/TOPS +SIGN",
+      "extraInfo": null,
+      "frequency": "FN WK 1 &3",
+      "irregular": true,
+      "price": 30,
+      "priceHistory": [],
+      "active": false
+    },
+    {
+      "id": "re_FRI3_enhance_supplements_23",
+      "businessId": "biz_enhance_supplements_st_marys",
       "roundId": "FRI3",
       "order": 23,
       "group": "QUEEN ST",
@@ -4529,187 +4272,152 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 8,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_jp_colour_bar_24",
-      "businessId": "biz_jp_colour_bar_st_marys",
+      "id": "re_FRI3_anglicare_op_shop_24",
+      "businessId": "biz_anglicare_op_shop_st_marys",
       "roundId": "FRI3",
       "order": 24,
       "group": "QUEEN ST",
-      "jobDescription": "OUTSIDE/TOPS +SIGN",
-      "extraInfo": null,
-      "frequency": "FN WK 1 &3",
-      "irregular": true,
-      "price": 30.0,
-      "priceHistory": [],
-      "active": false
-    },
-    {
-      "id": "re_FRI3_enhance_supplements_25",
-      "businessId": "biz_enhance_supplements_st_marys",
-      "roundId": "FRI3",
-      "order": 25,
-      "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 8.0,
-          "to": 15.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI3_anglicare_op_shop_26",
-      "businessId": "biz_anglicare_op_shop_st_marys",
-      "roundId": "FRI3",
-      "order": 26,
-      "group": "QUEEN ST",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "W",
-      "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI3_thai_massage_27",
+      "id": "re_FRI3_thai_massage_25",
       "businessId": "biz_thai_massage_st_marys",
       "roundId": "FRI3",
-      "order": 27,
+      "order": 25,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI3_precision_specs_28",
+      "id": "re_FRI3_precision_specs_26",
       "businessId": "biz_precision_specs_st_marys",
       "roundId": "FRI3",
-      "order": 28,
+      "order": 26,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": "In $6 when asked) Extra Door I/O $8.00",
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 10.0,
+          "from": 20,
+          "to": 10,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_st_marys_fish_market_29",
+      "id": "re_FRI3_st_marys_fish_market_27",
       "businessId": "biz_st_marys_fish_market_st_marys",
       "roundId": "FRI3",
-      "order": 29,
+      "order": 27,
       "group": "QUEEN ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": "IN/OUT $10",
       "frequency": "W",
       "irregular": false,
-      "price": 8.0,
+      "price": 8,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 8.0,
+          "from": 10,
+          "to": 8,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_instant_mega_cash_st_marys_30",
+      "id": "re_FRI3_instant_mega_cash_st_marys_28",
       "businessId": "biz_instant_mega_cash_st_marys_st_marys",
       "roundId": "FRI3",
-      "order": 30,
+      "order": 28,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": "Out/In $20",
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 12.0,
-          "to": 15.0,
+          "from": 12,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI3_dentist_on_queen_31",
+      "id": "re_FRI3_dentist_on_queen_29",
       "businessId": "biz_dentist_on_queen_st_marys",
       "roundId": "FRI3",
-      "order": 31,
+      "order": 29,
       "group": "QUEEN ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 14.0,
+      "price": 14,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI3_skyes_hair_salon_32",
+      "id": "re_FRI3_skyes_hair_salon_30",
       "businessId": "biz_skyes_hair_salon_st_marys",
       "roundId": "FRI3",
-      "order": 32,
+      "order": 30,
       "group": "QUEEN ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "F/N WK 1| WK 3",
       "irregular": true,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI3_ronnies_pizza_33",
+      "id": "re_FRI3_ronnies_pizza_31",
       "businessId": "biz_ronnies_pizza_st_marys",
       "roundId": "FRI3",
-      "order": 33,
+      "order": 31,
       "group": "MONFARVILLE ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": "Out/In",
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -4725,29 +4433,36 @@
       "extraInfo": "TO BE DONE EITHER 5.30AM OR AFTER 5PM",
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 100.0,
+      "price": 100,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 70.0,
-          "to": 100.0,
+          "from": 70,
+          "to": 100,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON4_xs_exspresso_2",
-      "businessId": "biz_xs_exspresso_minchinbury",
+      "id": "re_MON4_xs_espresso_minchinbury_2",
+      "businessId": "biz_xs_espresso_minchinbury_minchinbury",
       "roundId": "MON4",
       "order": 2,
       "group": "MINCHINBURY",
       "jobDescription": "OUT/INSIDE OF DOOR",
-      "extraInfo": null,
+      "extraInfo": "Outside and inside doors. Do bottoms in/out if possible.",
       "frequency": "W",
       "irregular": false,
-      "price": 65.0,
-      "priceHistory": [],
+      "price": 65,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 65,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
@@ -4760,12 +4475,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
@@ -4781,7 +4496,7 @@
       "extraInfo": "PREFER AFTER 2PM",
       "frequency": "M-WK4",
       "irregular": false,
-      "price": 70.0,
+      "price": 70,
       "priceHistory": [],
       "active": true
     },
@@ -4795,252 +4510,196 @@
       "extraInfo": null,
       "frequency": "EVERY 3 WKS",
       "irregular": true,
-      "price": 90.0,
+      "price": 90,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON4_forty_winks_marsden_park_6",
-      "businessId": "biz_forty_winks_marsden_park_marsden_park",
-      "roundId": "MON4",
-      "order": 6,
-      "group": "MARSDEN PARK",
-      "jobDescription": "INSIDE/OUT INC TOP GLASS",
-      "extraInfo": "CLOSING- DATE TBC",
-      "frequency": "M-WK4",
-      "irregular": false,
-      "price": 150.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 35.0,
-          "to": 150.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": false
-    },
-    {
-      "id": "re_MON4_hungry_jacks_north_parramatta_7",
-      "businessId": "biz_hungry_jacks_north_parramatta_north_parramatta",
-      "roundId": "MON4",
-      "order": 7,
-      "group": "NORTH PARRAMATTA",
-      "jobDescription": "INSIDE/OUT",
-      "extraInfo": "Doesn't incl.childrens play area partitions",
-      "frequency": "M - W4",
-      "irregular": false,
-      "price": 160.0,
-      "priceHistory": [],
-      "active": true
-    },
-    {
-      "id": "re_MON4_xs_espresso_plumpton_8",
+      "id": "re_MON4_xs_espresso_plumpton_6",
       "businessId": "biz_xs_espresso_plumpton_plumpton",
       "roundId": "MON4",
-      "order": 8,
+      "order": 6,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 35.0,
+          "from": 15,
+          "to": 35,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON4_thaitory_plumpton_9",
+      "id": "re_MON4_thaitory_plumpton_7",
       "businessId": "biz_thaitory_plumpton_plumpton",
       "roundId": "MON4",
-      "order": 9,
+      "order": 7,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT",
       "extraInfo": "Tops $15 outside only",
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON4_gongcha_plumpton_10",
+      "id": "re_MON4_gongcha_plumpton_8",
       "businessId": "biz_gongcha_plumpton_plumpton",
       "roundId": "MON4",
-      "order": 10,
+      "order": 8,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON4_health_partner_plumpton_11",
+      "id": "re_MON4_health_partner_plumpton_9",
       "businessId": "biz_health_partner_plumpton_plumpton",
       "roundId": "MON4",
-      "order": 11,
+      "order": 9,
       "group": "PLUMPTON MARKET PLACE",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 35.0,
+          "from": 25,
+          "to": 35,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON4_instant_mega_cash_emerton_12",
+      "id": "re_MON4_instant_mega_cash_emerton_10",
       "businessId": "biz_instant_mega_cash_emerton_emerton",
       "roundId": "MON4",
-      "order": 12,
+      "order": 10,
       "group": "EMERTON MARKET PLACE",
       "jobDescription": "Standard Clean",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 10.0,
+          "from": 20,
+          "to": 10,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON4_morries_phone_repairs_emerton_13",
+      "id": "re_MON4_morries_phone_repairs_emerton_11",
       "businessId": "biz_morries_phone_repairs_emerton_emerton",
       "roundId": "MON4",
-      "order": 13,
+      "order": 11,
       "group": "EMERTON MARKET PLACE",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 20.0,
+      "price": 20,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON4_adler_sheet_metal_14",
-      "businessId": "biz_adler_sheet_metal_st_marys",
-      "roundId": "MON4",
-      "order": 14,
-      "group": "ST MARYS DUNHEVED CCT",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "M - W4",
-      "irregular": false,
-      "price": 35.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 5.0,
-          "to": 35.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_MON4_laing_simmons_ropes_crossing_15",
+      "id": "re_MON4_laing_simmons_ropes_crossing_12",
       "businessId": "biz_laing_simmons_ropes_crossing_ropes_crossing",
       "roundId": "MON4",
-      "order": 15,
+      "order": 12,
       "group": "ROPES CROSSING",
       "jobDescription": "OUTSIDE/DOOR/in& out office partition",
       "extraInfo": "Partition office I&O $30 every 3 months",
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON4_broasters_chicken_st_marys_16",
+      "id": "re_MON4_broasters_chicken_st_marys_13",
       "businessId": "biz_broasters_chicken_st_marys_st_marys",
       "roundId": "MON4",
-      "order": 16,
+      "order": 13,
       "group": "CADDENS MONFARVILLE ST",
       "jobDescription": "IN/OUT",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 40.0,
+      "price": 40,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 40.0,
+          "from": 35,
+          "to": 40,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON4_laing_simmons_caddens_corner_17",
+      "id": "re_MON4_laing_simmons_caddens_corner_14",
       "businessId": "biz_laing_simmons_caddens_corner_caddens",
       "roundId": "MON4",
-      "order": 17,
+      "order": 14,
       "group": "CADDENS MONFARVILLE ST",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 25.0,
+          "from": 15,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MON4_cassandra_cafe_18",
+      "id": "re_MON4_cassandra_cafe_15",
       "businessId": "biz_cassandra_cafe_st_marys",
       "roundId": "MON4",
-      "order": 18,
+      "order": 15,
       "group": "ST MARYS",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": "Must be between 2-3PM",
       "frequency": "M - W4",
       "irregular": false,
-      "price": 50.0,
+      "price": 50,
       "priceHistory": [],
       "active": true
     },
@@ -5054,12 +4713,12 @@
       "extraInfo": "6.30AM START",
       "frequency": "M - W4",
       "irregular": false,
-      "price": 130.0,
+      "price": 130,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 110.0,
-          "to": 130.0,
+          "from": 110,
+          "to": 130,
           "by": "system_migration"
         }
       ],
@@ -5075,12 +4734,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 5.0,
+      "price": 5,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 5.0,
+          "from": 10,
+          "to": 5,
           "by": "system_migration"
         }
       ],
@@ -5096,12 +4755,12 @@
       "extraInfo": "PAYS QUARTERLY IN ADVANCE",
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -5117,12 +4776,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 30.0,
+          "from": 10,
+          "to": 30,
           "by": "system_migration"
         }
       ],
@@ -5138,7 +4797,7 @@
       "extraInfo": "IN/OUT $12",
       "frequency": "F/N WK 2|WK4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
@@ -5152,7 +4811,7 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
@@ -5166,12 +4825,12 @@
       "extraInfo": "Send pic of windows- like Lounge lovers, to Lori",
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 50.0,
-          "to": 15.0,
+          "from": 50,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -5187,469 +4846,420 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
+          "from": 10,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_zahra_s_pizza_9",
-      "businessId": "biz_zahra_s_pizza_st_marys",
-      "roundId": "FRI4",
-      "order": 9,
-      "group": "QUEEN ST",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "F/N WK2&4",
-      "irregular": false,
-      "price": 15.0,
-      "priceHistory": [],
-      "active": true
-    },
-    {
-      "id": "re_FRI4_hair_options_10",
+      "id": "re_FRI4_hair_options_9",
       "businessId": "biz_hair_options_st_marys",
       "roundId": "FRI4",
-      "order": 10,
+      "order": 9,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE/DOOR",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_enhance_supplements_11",
+      "id": "re_FRI4_enhance_supplements_10",
       "businessId": "biz_enhance_supplements_st_marys",
       "roundId": "FRI4",
-      "order": 11,
+      "order": 10,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 8.0,
-          "to": 15.0,
+          "from": 8,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_instant_mega_cash_st_marys_12",
+      "id": "re_FRI4_instant_mega_cash_st_marys_11",
       "businessId": "biz_instant_mega_cash_st_marys_st_marys",
       "roundId": "FRI4",
-      "order": 12,
+      "order": 11,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": "Out/In $20",
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 12.0,
-          "to": 15.0,
+          "from": 12,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_anglicare_op_shop_13",
+      "id": "re_FRI4_anglicare_op_shop_12",
       "businessId": "biz_anglicare_op_shop_st_marys",
+      "roundId": "FRI4",
+      "order": 12,
+      "group": "QUEEN ST",
+      "jobDescription": "OUTSIDE",
+      "extraInfo": null,
+      "frequency": "W",
+      "irregular": false,
+      "price": 15,
+      "priceHistory": [],
+      "active": true
+    },
+    {
+      "id": "re_FRI4_the_kai_drop_13",
+      "businessId": "biz_the_kai_drop_st_marys",
       "roundId": "FRI4",
       "order": 13,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
-      "frequency": "W",
-      "irregular": false,
-      "price": 15.0,
-      "priceHistory": [],
-      "active": true
-    },
-    {
-      "id": "re_FRI4_st_marys_news_agents_14",
-      "businessId": "biz_st_marys_news_agents_st_marys",
-      "roundId": "FRI4",
-      "order": 14,
-      "group": "QUEEN ST",
-      "jobDescription": "INSIDE/OUT",
-      "extraInfo": null,
       "frequency": "F/N WK 2|WK4",
       "irregular": false,
-      "price": 15.0,
-      "priceHistory": [],
-      "active": false
-    },
-    {
-      "id": "re_FRI4_the_kai_drop_15",
-      "businessId": "biz_the_kai_drop_st_marys",
-      "roundId": "FRI4",
-      "order": 15,
-      "group": "QUEEN ST",
-      "jobDescription": "OUTSIDE",
-      "extraInfo": null,
-      "frequency": "F/N WK 2|WK4",
-      "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_centrecare_pharmacy_9_00_16",
+      "id": "re_FRI4_centrecare_pharmacy_9_00_14",
       "businessId": "biz_centrecare_pharmacy_9_00_st_marys",
       "roundId": "FRI4",
-      "order": 16,
+      "order": 14,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE/WET RAG PANELS",
       "extraInfo": null,
       "frequency": "M - W4",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI4_omid_alterations_17",
+      "id": "re_FRI4_omid_alterations_15",
       "businessId": "biz_omid_alterations_st_marys",
       "roundId": "FRI4",
-      "order": 17,
+      "order": 15,
       "group": "QUEEN ST",
       "jobDescription": "INSIDE/OUT/MIRROS",
       "extraInfo": null,
       "frequency": "M - W4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_st_marys_fish_market_18",
+      "id": "re_FRI4_st_marys_fish_market_16",
       "businessId": "biz_st_marys_fish_market_st_marys",
       "roundId": "FRI4",
-      "order": 18,
+      "order": 16,
       "group": "QUEEN ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": "IN/OUT $10",
       "frequency": "W",
       "irregular": false,
-      "price": 8.0,
+      "price": 8,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 8.0,
+          "from": 10,
+          "to": 8,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_angelinas_hair_salon_19",
+      "id": "re_FRI4_angelinas_hair_salon_17",
       "businessId": "biz_angelinas_hair_salon_st_marys",
       "roundId": "FRI4",
-      "order": 19,
+      "order": 17,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 15.0,
+          "from": 30,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_ned_s_butchery_20",
+      "id": "re_FRI4_ned_s_butchery_18",
       "businessId": "biz_ned_s_butchery_st_marys",
       "roundId": "FRI4",
-      "order": 20,
+      "order": 18,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": "Out + 2 Inside Panels",
       "frequency": "F/N WK 2|WK4",
       "irregular": false,
-      "price": 20.0,
+      "price": 20,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 20.0,
+          "from": 30,
+          "to": 20,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_st_marys_pharmacy_21",
+      "id": "re_FRI4_st_marys_pharmacy_19",
       "businessId": "biz_st_marys_pharmacy_st_marys",
       "roundId": "FRI4",
-      "order": 21,
+      "order": 19,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": "Inc. Medical Centre",
       "frequency": "M - W4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 3.0,
-          "to": 15.0,
+          "from": 3,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_finders_keepers_22",
+      "id": "re_FRI4_finders_keepers_20",
       "businessId": "biz_finders_keepers_st_marys",
       "roundId": "FRI4",
-      "order": 22,
+      "order": 20,
       "group": "QUEEN ST",
       "jobDescription": "OUTSIDE",
       "extraInfo": null,
       "frequency": "F/N WK 2|WK4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_phil_asian_supermarket_23",
-      "businessId": "biz_phil_asian_supermarket_st_marys",
-      "roundId": "FRI4",
-      "order": 23,
-      "group": "QUEEN ST",
-      "jobDescription": "Standard Clean",
-      "extraInfo": null,
-      "frequency": "M - W4",
-      "irregular": false,
-      "price": 30.0,
-      "priceHistory": [
-        {
-          "date": "2026-07-01",
-          "from": 10.0,
-          "to": 30.0,
-          "by": "system_migration"
-        }
-      ],
-      "active": true
-    },
-    {
-      "id": "re_FRI4_cleopatra_fashion_24",
+      "id": "re_FRI4_cleopatra_fashion_21",
       "businessId": "biz_cleopatra_fashion_st_marys",
       "roundId": "FRI4",
-      "order": 24,
+      "order": 21,
       "group": "QUEEN ST",
       "jobDescription": "Outside +tops, inside door",
       "extraInfo": null,
       "frequency": "M - W4- ask first",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [],
-      "active": true
+      "active": false
     },
     {
-      "id": "re_FRI4_morris_pharmacy_25",
+      "id": "re_FRI4_morris_pharmacy_22",
       "businessId": "biz_morris_pharmacy_st_marys",
       "roundId": "FRI4",
-      "order": 25,
+      "order": 22,
       "group": "ST MARYS SYDNEY STREET",
       "jobDescription": "IN/OUT-LOWER/Inc Tops monthly",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 5.0,
-          "to": 25.0,
+          "from": 5,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_sydney_st_medical_centre_26",
+      "id": "re_FRI4_sydney_st_medical_centre_23",
       "businessId": "biz_sydney_st_medical_centre_st_marys",
       "roundId": "FRI4",
-      "order": 26,
+      "order": 23,
       "group": "ST MARYS SYDNEY STREET",
       "jobDescription": "IN/OUT/TOPS",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 25.0,
+          "from": 20,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_diamond_dog_27",
+      "id": "re_FRI4_diamond_dog_24",
       "businessId": "biz_diamond_dog_st_marys",
       "roundId": "FRI4",
-      "order": 27,
+      "order": 24,
       "group": "ST MARYS SYDNEY STREET",
       "jobDescription": "Standard Clean",
       "extraInfo": null,
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_FRI4_troys_school_clothing_28",
+      "id": "re_FRI4_troys_school_clothing_25",
       "businessId": "biz_troys_school_clothing_st_marys",
       "roundId": "FRI4",
-      "order": 28,
+      "order": 25,
       "group": "ST MARYS SYDNEY STREET",
       "jobDescription": "Standard Clean",
       "extraInfo": "* Explain price increase",
       "frequency": "F/N WK2&4",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 10.0,
+          "from": 20,
+          "to": 10,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_ronnies_pizza_29",
+      "id": "re_FRI4_ronnies_pizza_26",
       "businessId": "biz_ronnies_pizza_st_marys",
       "roundId": "FRI4",
-      "order": 29,
+      "order": 26,
       "group": "ST MARYS MONFARVILLE ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_chicken_shop_30",
+      "id": "re_FRI4_chicken_shop_27",
       "businessId": "biz_chicken_shop_st_marys",
       "roundId": "FRI4",
-      "order": 30,
+      "order": 27,
       "group": "ST MARYS MONFARVILLE ST",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": null,
       "frequency": "M - W4",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_rabz_tobacco_31",
+      "id": "re_FRI4_rabz_tobacco_28",
       "businessId": "biz_rabz_tobacco_st_marys",
       "roundId": "FRI4",
-      "order": 31,
+      "order": 28,
       "group": "ST MARYS MONFARVILLE ST",
       "jobDescription": "INSIDE/OUT/ 2 grill/1 side towards fridge",
       "extraInfo": null,
       "frequency": "M - W4",
       "irregular": false,
-      "price": 45.0,
+      "price": 45,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 45.0,
+          "from": 15,
+          "to": 45,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_FRI4_reni_s_32",
+      "id": "re_FRI4_reni_s_29",
       "businessId": "biz_reni_s_minchinbury",
       "roundId": "FRI4",
-      "order": 32,
+      "order": 29,
       "group": "MINCHINBURY",
       "jobDescription": "IN/OUT",
       "extraInfo": "PREFER AFTER 2PM",
       "frequency": "M-WK4",
       "irregular": false,
-      "price": 70.0,
+      "price": 70,
       "priceHistory": [],
       "active": true
     },
@@ -5663,12 +5273,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 35.0,
+      "price": 35,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 15.0,
-          "to": 35.0,
+          "from": 15,
+          "to": 35,
           "by": "system_migration"
         }
       ],
@@ -5684,12 +5294,12 @@
       "extraInfo": "Tops $15 outside only",
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
@@ -5705,12 +5315,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 10.0,
+      "price": 10,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 10.0,
+          "from": 20,
+          "to": 10,
           "by": "system_migration"
         }
       ],
@@ -5726,22 +5336,29 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 40.0,
+      "price": 40,
       "priceHistory": [],
       "active": true
     },
     {
-      "id": "re_MON5_xs_exspresso_5",
-      "businessId": "biz_xs_exspresso_minchinbury",
+      "id": "re_MON5_xs_espresso_minchinbury_5",
+      "businessId": "biz_xs_espresso_minchinbury_minchinbury",
       "roundId": "MON5",
       "order": 5,
       "group": "MINCHINBURY",
       "jobDescription": "OUTSIDE/door",
-      "extraInfo": null,
+      "extraInfo": "Outside and inside doors. Do bottoms in/out if possible.",
       "frequency": "W",
       "irregular": false,
-      "price": 65.0,
-      "priceHistory": [],
+      "price": 65,
+      "priceHistory": [
+        {
+          "date": "2026-07-01",
+          "from": 30,
+          "to": 65,
+          "by": "system_migration"
+        }
+      ],
       "active": true
     },
     {
@@ -5754,12 +5371,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 35.0,
-          "to": 30.0,
+          "from": 35,
+          "to": 30,
           "by": "system_migration"
         }
       ],
@@ -5775,12 +5392,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 30.0,
+      "price": 30,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 30.0,
+          "from": 10,
+          "to": 30,
           "by": "system_migration"
         }
       ],
@@ -5796,7 +5413,7 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
@@ -5810,12 +5427,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 25.0,
+          "from": 10,
+          "to": 25,
           "by": "system_migration"
         }
       ],
@@ -5831,12 +5448,12 @@
       "extraInfo": "Out/In $20",
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 12.0,
-          "to": 15.0,
+          "from": 12,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -5852,12 +5469,12 @@
       "extraInfo": "IN/OUT $10",
       "frequency": "W",
       "irregular": false,
-      "price": 8.0,
+      "price": 8,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 8.0,
+          "from": 10,
+          "to": 8,
           "by": "system_migration"
         }
       ],
@@ -5873,12 +5490,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 30.0,
-          "to": 15.0,
+          "from": 30,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -5894,12 +5511,12 @@
       "extraInfo": "PAYS QUARTERLY IN ADVANCE",
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -5915,12 +5532,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 5.0,
+      "price": 5,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 5.0,
+          "from": 10,
+          "to": 5,
           "by": "system_migration"
         }
       ],
@@ -5936,12 +5553,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 10.0,
-          "to": 15.0,
+          "from": 10,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -5957,12 +5574,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 8.0,
-          "to": 15.0,
+          "from": 8,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -5978,7 +5595,7 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [],
       "active": true
     },
@@ -5992,12 +5609,12 @@
       "extraInfo": null,
       "frequency": "W",
       "irregular": false,
-      "price": 15.0,
+      "price": 15,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 25.0,
-          "to": 15.0,
+          "from": 25,
+          "to": 15,
           "by": "system_migration"
         }
       ],
@@ -6013,7 +5630,7 @@
       "extraInfo": null,
       "frequency": "M-WK 1",
       "irregular": false,
-      "price": 75.0,
+      "price": 75,
       "priceHistory": [],
       "active": true
     },
@@ -6027,7 +5644,7 @@
       "extraInfo": "Increased 1/9/26",
       "frequency": "M-WK 1",
       "irregular": false,
-      "price": 40.0,
+      "price": 40,
       "priceHistory": [],
       "active": true
     },
@@ -6041,7 +5658,7 @@
       "extraInfo": null,
       "frequency": "M2-WK 1",
       "irregular": true,
-      "price": 50.0,
+      "price": 50,
       "priceHistory": [],
       "active": true
     },
@@ -6055,7 +5672,7 @@
       "extraInfo": null,
       "frequency": "M-WK 1",
       "irregular": false,
-      "price": 100.0,
+      "price": 100,
       "priceHistory": [],
       "active": true
     },
@@ -6069,7 +5686,7 @@
       "extraInfo": null,
       "frequency": "M-WK 1",
       "irregular": false,
-      "price": 60.0,
+      "price": 60,
       "priceHistory": [],
       "active": true
     },
@@ -6083,7 +5700,7 @@
       "extraInfo": "LOWER GLASS",
       "frequency": "M-WK 1",
       "irregular": false,
-      "price": 100.0,
+      "price": 100,
       "priceHistory": [],
       "active": true
     },
@@ -6097,7 +5714,7 @@
       "extraInfo": "Every 2nd clean",
       "frequency": "M2-WK 1",
       "irregular": true,
-      "price": 80.0,
+      "price": 80,
       "priceHistory": [],
       "active": true
     },
@@ -6111,73 +5728,61 @@
       "extraInfo": "MOVING TBC",
       "frequency": "M-WK 1",
       "irregular": false,
-      "price": 25.0,
+      "price": 25,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 130.0,
-          "to": 25.0,
+          "from": 130,
+          "to": 25,
           "by": "system_migration"
         }
       ],
       "active": true
     },
     {
-      "id": "re_MONTHLY1_sapphire_wood_auburn_9",
-      "businessId": "biz_sapphire_wood_auburn_auburn",
-      "roundId": "MONTHLY1",
-      "order": 9,
-      "group": "AUBURN",
-      "jobDescription": "IN/OUT",
-      "extraInfo": "CLOSED SITE. 3/8/26",
-      "frequency": "M-WK 1",
-      "irregular": false,
-      "price": 30.0,
-      "priceHistory": [],
-      "active": false
-    },
-    {
-      "id": "re_MONTHLY1_courtyard_arcade_raine_horne_10",
+      "id": "re_MONTHLY1_courtyard_arcade_raine_horne_9",
       "businessId": "biz_courtyard_arcade_raine_horne_st_marys",
       "roundId": "MONTHLY1",
-      "order": 10,
+      "order": 9,
       "group": "ST MARYS- QUARTLEY",
       "jobDescription": "OUTSIDE COURTYARD/ ROOF. LADDER",
       "extraInfo": "MAR/",
       "frequency": "EVERY 3 MONTHS",
       "irregular": true,
-      "price": 110.0,
+      "price": 110,
       "priceHistory": [],
-      "active": true
+      "active": true,
+      "lastDoneDate": "2026-09-01"
     },
     {
-      "id": "re_MONTHLY1_greater_west_physio_11",
+      "id": "re_MONTHLY1_greater_west_physio_10",
       "businessId": "biz_greater_west_physio_st_marys",
       "roundId": "MONTHLY1",
-      "order": 11,
+      "order": 10,
       "group": "ST MARYS- QUARTLEY",
       "jobDescription": "INSIDE/OUT",
       "extraInfo": "2026 APR/JUNE/",
       "frequency": "EVERY 3 MONTHS",
       "irregular": true,
-      "price": 60.0,
+      "price": 60,
       "priceHistory": [
         {
           "date": "2026-07-01",
-          "from": 20.0,
-          "to": 60.0,
+          "from": 20,
+          "to": 60,
           "by": "system_migration"
         }
       ],
-      "active": true
+      "active": true,
+      "lastDoneDate": "2026-09-01"
     }
   ],
   "settings": {
-    "contractorShare": 0.5,
+    "contractorShare": 0.7,
     "allowedEmails": [
-      "lori@example.com",
-      "gary@example.com",
-      "weber@example.com"
+      "suttonswindowcleaning@gmail.com",
+      "sttnwndwcleaning@gmail.com",
+      "webertyrodrigues@outlook.com"
     ]
   }
 }

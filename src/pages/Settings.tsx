@@ -1,19 +1,53 @@
 import React, { useEffect, useState } from 'react';
+import { signOut, User, onAuthStateChanged } from 'firebase/auth';
+import { auth } from '../firebase';
 import {
   getSettings,
   saveSettings,
   importSeed,
   listBusinesses,
+  DEFAULT_INVOICE_PROFILE,
+  sendTestEmail,
 } from '../data/api';
 import { exportBusinessesToExcel } from '../lib/export';
 import { SeedFile } from '../seed.schema';
 import bundledSeed from '../../tools/out/seed.json';
+import { InvoiceProfile, DocumentData } from '../types';
+import { addDays, getLocalDateString } from '../lib/documents';
+import { renderPdfBlob } from '../lib/pdf';
+import { requestGmailToken, verifySenderAccount, getStoredGmailAuth } from '../lib/gmail';
+import { GOOGLE_OAUTH_CLIENT_ID } from '../config';
 
 export const SettingsPage: React.FC = () => {
+  const [currentUser, setCurrentUser] = useState<User | null>(() => auth.currentUser);
+
+  useEffect(() => {
+    return onAuthStateChanged(auth, (user) => {
+      setCurrentUser(user);
+    });
+  }, []);
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.error('Failed to sign out:', err);
+    }
+  };
+
   // Settings state
   const [contractorSharePercent, setContractorSharePercent] = useState<number>(70); // defaults to 70%
   const [allowedEmails, setAllowedEmails] = useState<string[]>([]);
   const [newEmail, setNewEmail] = useState<string>('');
+  const [invoiceProfile, setInvoiceProfile] = useState<InvoiceProfile>(DEFAULT_INVOICE_PROFILE);
+  const [previewingDoc, setPreviewingDoc] = useState<'invoice' | 'receipt' | null>(null);
+
+  // Gmail OAuth testing state
+  const [testingAuth, setTestingAuth] = useState<boolean>(false);
+  const [authStatus, setAuthStatus] = useState<{ connected: boolean; email?: string; error?: string } | null>(null);
+  const [sendingTestEmail, setSendingTestEmail] = useState<boolean>(false);
+  const [testEmailResult, setTestEmailResult] = useState<{ success?: string; error?: string } | null>(null);
+
   const [loading, setLoading] = useState<boolean>(true);
   const [savingSettings, setSavingSettings] = useState<boolean>(false);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
@@ -30,13 +64,15 @@ export const SettingsPage: React.FC = () => {
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
 
+
+
   // Load existing settings
   useEffect(() => {
     let isMounted = true;
     setLoading(true);
 
-    getSettings()
-      .then((s) => {
+    Promise.all([getSettings(), getStoredGmailAuth()])
+      .then(([s, storedAuth]) => {
         if (!isMounted) return;
         if (typeof s.contractorShare === 'number') {
           // If Firestore returns 0.6 or 0.7, format as percentage
@@ -47,6 +83,18 @@ export const SettingsPage: React.FC = () => {
 
         if (Array.isArray(s.allowedEmails)) {
           setAllowedEmails(s.allowedEmails);
+        }
+
+        const profile = s.invoiceProfile
+          ? { ...DEFAULT_INVOICE_PROFILE, ...s.invoiceProfile }
+          : DEFAULT_INVOICE_PROFILE;
+        setInvoiceProfile(profile);
+
+        if (storedAuth?.refreshToken) {
+          setAuthStatus({
+            connected: true,
+            email: storedAuth.email || profile.senderEmail,
+          });
         }
       })
       .catch((err) => {
@@ -78,6 +126,7 @@ export const SettingsPage: React.FC = () => {
       await saveSettings({
         contractorShare: shareDecimal,
         allowedEmails,
+        invoiceProfile,
       });
 
       setSaveSuccess('Settings saved successfully!');
@@ -87,6 +136,96 @@ export const SettingsPage: React.FC = () => {
       setSaveError(err?.message || 'Failed to save settings');
     } finally {
       setSavingSettings(false);
+    }
+  };
+
+  // Preview Sample PDF
+  const handlePreviewPdf = async (type: 'invoice' | 'receipt') => {
+    setPreviewingDoc(type);
+    try {
+      const todayIso = getLocalDateString();
+      const sampleDoc: DocumentData = {
+        type,
+        number: type === 'invoice' ? 'INV-0001' : 'REC-0001',
+        issueDate: todayIso,
+        dueDate: type === 'invoice' ? addDays(todayIso, invoiceProfile.paymentTermsDays ?? 14) : undefined,
+        seller: invoiceProfile,
+        customer: {
+          name: 'Sample Cafe & Bakery',
+          address: '123 High Street, Richmond VIC 3121',
+          email: ['manager@samplecafe.com.au'],
+        },
+        lines: [
+          { description: 'Window cleaning - Shopfront and side panels', amount: 65.0 },
+        ],
+        total: 65.0,
+        paymentMethod: type === 'invoice' ? 'transfer' : 'cash',
+        accountCycle: type === 'invoice' ? '14 Days' : undefined,
+      };
+
+      const blob = await renderPdfBlob(sampleDoc);
+      const url = URL.createObjectURL(blob);
+      const win = window.open(url, '_blank');
+      if (!win) {
+        // Fallback for mobile/browsers with popup blockers: download/trigger directly
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${sampleDoc.number}.pdf`;
+        a.target = '_blank';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+      }
+    } catch (err: any) {
+      console.error('Failed to preview PDF:', err);
+      alert(`Error generating preview PDF: ${err?.message || String(err)}`);
+    } finally {
+      setPreviewingDoc(null);
+    }
+  };
+
+  // Test Gmail OAuth connection (forces offline consent so a permanent refresh_token is saved in Firestore)
+  const handleTestAuth = async () => {
+    setTestingAuth(true);
+    setAuthStatus(null);
+    setTestEmailResult(null);
+    try {
+      const email = invoiceProfile.senderEmail || 'sttnwndwcleaning@gmail.com';
+      const token = await requestGmailToken(email, {
+        interactive: true,
+        forceConsent: true,
+      });
+      const verified = await verifySenderAccount(token, email);
+      setAuthStatus({ connected: true, email: verified.email });
+    } catch (err: any) {
+      console.error('Gmail Authorization error:', err);
+      setAuthStatus({
+        connected: false,
+        error: err?.message || 'Failed to authorize Gmail account',
+      });
+    } finally {
+      setTestingAuth(false);
+    }
+  };
+
+  // Send a test email to the contractor's own Gmail
+  const handleSendTestEmail = async () => {
+    setSendingTestEmail(true);
+    setTestEmailResult(null);
+    try {
+      const email = invoiceProfile.senderEmail || 'sttnwndwcleaning@gmail.com';
+      const res = await sendTestEmail({ ...invoiceProfile, senderEmail: email });
+      setTestEmailResult({
+        success: `Test email sent successfully to ${email}! (Message ID: ${res.id}). Check your inbox or Sent folder.`,
+      });
+      setAuthStatus({ connected: true, email });
+    } catch (err: any) {
+      console.error('Test email sending failed:', err);
+      setTestEmailResult({
+        error: err?.message || 'Failed to send test email.',
+      });
+    } finally {
+      setSendingTestEmail(false);
     }
   };
 
@@ -246,6 +385,40 @@ export const SettingsPage: React.FC = () => {
         </p>
       </div>
 
+      {/* Logged-in Account Box */}
+      <div
+        className="card"
+        style={{
+          marginBottom: '1.5rem',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '1rem',
+        }}
+      >
+        <div>
+          <h3 style={{ fontSize: '1.1rem', fontWeight: 600, margin: '0 0 0.25rem 0' }}>
+            Account Session
+          </h3>
+          <p style={{ margin: 0, fontSize: '0.95rem', color: 'var(--text-muted)' }}>
+            Signed in as:{' '}
+            <strong style={{ color: 'var(--text)' }}>
+              {currentUser?.email || 'Unknown user'}
+            </strong>
+            {currentUser?.displayName ? ` (${currentUser.displayName})` : ''}
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={handleSignOut}
+          style={{ padding: '0.5rem 1rem', fontSize: '0.9rem' }}
+        >
+          Sign Out
+        </button>
+      </div>
+
       {loading ? (
         <div className="card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
           <p>Loading settings...</p>
@@ -377,6 +550,323 @@ export const SettingsPage: React.FC = () => {
                     ))}
                   </ul>
                 )}
+              </div>
+            </div>
+
+            {/* Invoice & Receipt Configuration Card */}
+            <div className="card" style={{ marginBottom: '1.5rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.5rem' }}>
+                <div>
+                  <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0 }}>
+                    🧾 Invoice & Receipt Details
+                  </h3>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
+                    Used on customer emails and generated PDF dockets/invoices. ABN is included (not registered for GST).
+                  </p>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem', minHeight: '36px' }}
+                    onClick={() => handlePreviewPdf('invoice')}
+                    disabled={previewingDoc !== null}
+                  >
+                    {previewingDoc === 'invoice' ? 'Generating...' : '📄 Preview Invoice PDF'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem', minHeight: '36px' }}
+                    onClick={() => handlePreviewPdf('receipt')}
+                    disabled={previewingDoc !== null}
+                  >
+                    {previewingDoc === 'receipt' ? 'Generating...' : '🧾 Preview Receipt PDF'}
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginTop: '1rem' }}>
+                <div>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                    Trading Name
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceProfile.tradingName}
+                    onChange={(e) => setInvoiceProfile({ ...invoiceProfile, tradingName: e.target.value })}
+                    placeholder="Sutton's Window Cleaning"
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                    ABN
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceProfile.abn}
+                    onChange={(e) => setInvoiceProfile({ ...invoiceProfile, abn: e.target.value })}
+                    placeholder="e.g. 12 345 678 901"
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                    required
+                  />
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                    Sender Email (Gmail)
+                  </label>
+                  <input
+                    type="email"
+                    value={invoiceProfile.senderEmail}
+                    onChange={(e) => setInvoiceProfile({ ...invoiceProfile, senderEmail: e.target.value })}
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)', background: '#f8fafc' }}
+                    required
+                  />
+                  <span style={{ fontSize: '0.75rem', color: '#64748b' }}>Must match authenticated Gmail address</span>
+                </div>
+
+                <div>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                    Phone Number
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceProfile.phone || ''}
+                    onChange={(e) => setInvoiceProfile({ ...invoiceProfile, phone: e.target.value })}
+                    placeholder="e.g. 0400 000 000"
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                  />
+                </div>
+
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                    Business Address / Suburb
+                  </label>
+                  <input
+                    type="text"
+                    value={invoiceProfile.address || ''}
+                    onChange={(e) => setInvoiceProfile({ ...invoiceProfile, address: e.target.value })}
+                    placeholder="e.g. Melbourne, VIC 3000"
+                    style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                  />
+                </div>
+              </div>
+
+              {/* Bank Details Sub-section for Invoices */}
+              <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px solid var(--border)' }}>
+                <h4 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.4rem', color: '#334155' }}>
+                  Bank Details for Invoices (Transfer / Account / Cheque)
+                </h4>
+                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '0.75rem' }}>
+                  These instructions appear on unpaid invoices so customers can pay via direct deposit.
+                </p>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                      Bank Name
+                    </label>
+                    <input
+                      type="text"
+                      value={invoiceProfile.bankName || ''}
+                      onChange={(e) => setInvoiceProfile({ ...invoiceProfile, bankName: e.target.value })}
+                      placeholder="e.g. Commonwealth Bank"
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                      BSB
+                    </label>
+                    <input
+                      type="text"
+                      value={invoiceProfile.bsb || ''}
+                      onChange={(e) => setInvoiceProfile({ ...invoiceProfile, bsb: e.target.value })}
+                      placeholder="e.g. 063-000"
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                      Account Number
+                    </label>
+                    <input
+                      type="text"
+                      value={invoiceProfile.accountNumber || ''}
+                      onChange={(e) => setInvoiceProfile({ ...invoiceProfile, accountNumber: e.target.value })}
+                      placeholder="e.g. 1234 5678"
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                      Account Name
+                    </label>
+                    <input
+                      type="text"
+                      value={invoiceProfile.accountName || ''}
+                      onChange={(e) => setInvoiceProfile({ ...invoiceProfile, accountName: e.target.value })}
+                      placeholder="e.g. Suttons Window Cleaning"
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                    />
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+                      Payment Terms (Days)
+                    </label>
+                    <input
+                      type="number"
+                      min="1"
+                      max="90"
+                      value={invoiceProfile.paymentTermsDays || 14}
+                      onChange={(e) => setInvoiceProfile({ ...invoiceProfile, paymentTermsDays: parseInt(e.target.value) || 14 })}
+                      style={{ width: '100%', padding: '0.55rem 0.75rem', borderRadius: '6px', border: '1px solid var(--border)' }}
+                    />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Gmail Sending & Authorization Card */}
+            <div className="card" style={{ marginBottom: '1.5rem', borderLeft: '4px solid #0284c7' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '0.75rem' }}>
+                <div>
+                  <h3 style={{ fontSize: '1.2rem', fontWeight: 600, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <span>✉ Gmail Sending & Authorization</span>
+                  </h3>
+                  <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem', marginBottom: 0 }}>
+                    Configure and test sending invoices and receipts directly from <strong>{invoiceProfile.senderEmail || 'sttnwndwcleaning@gmail.com'}</strong> via Gmail API.
+                  </p>
+                </div>
+
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.85rem', padding: '0.45rem 0.9rem', minHeight: '38px' }}
+                    onClick={handleTestAuth}
+                    disabled={testingAuth || sendingTestEmail}
+                  >
+                    {testingAuth ? 'Connecting...' : '🔑 Authorize / Connect Gmail'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ fontSize: '0.85rem', padding: '0.45rem 0.9rem', minHeight: '38px' }}
+                    onClick={handleSendTestEmail}
+                    disabled={testingAuth || sendingTestEmail}
+                    title="Sends a test email to your own Gmail address with a sample PDF"
+                  >
+                    {sendingTestEmail ? 'Sending Test Email...' : '✉ Send Test Email'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Status & Feedback alerts */}
+              {authStatus?.connected && (
+                <div
+                  style={{
+                    padding: '0.75rem 1rem',
+                    backgroundColor: '#e8f5e9',
+                    color: '#166534',
+                    borderRadius: '6px',
+                    fontSize: '0.9rem',
+                    fontWeight: 500,
+                    marginBottom: '0.75rem',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.5rem',
+                  }}
+                >
+                  <span>✓</span>
+                  <span>
+                    <strong>Connected Permanently:</strong> Gmail offline authorization is saved for <u>{authStatus.email}</u>. Any approved user can mark shops as done and emails will be sent automatically without login popups.
+                  </span>
+                </div>
+              )}
+
+              {authStatus?.error && (
+                <div
+                  style={{
+                    padding: '0.75rem 1rem',
+                    backgroundColor: '#fee2e2',
+                    color: '#991b1b',
+                    borderRadius: '6px',
+                    fontSize: '0.9rem',
+                    marginBottom: '0.75rem',
+                  }}
+                >
+                  <strong>Authorization Failed:</strong> {authStatus.error}
+                </div>
+              )}
+
+              {testEmailResult?.success && (
+                <div
+                  style={{
+                    padding: '0.75rem 1rem',
+                    backgroundColor: '#e8f5e9',
+                    color: '#166534',
+                    borderRadius: '6px',
+                    fontSize: '0.9rem',
+                    fontWeight: 500,
+                    marginBottom: '0.75rem',
+                  }}
+                >
+                  ✓ {testEmailResult.success}
+                </div>
+              )}
+
+              {testEmailResult?.error && (
+                <div
+                  style={{
+                    padding: '0.75rem 1rem',
+                    backgroundColor: '#fee2e2',
+                    color: '#991b1b',
+                    borderRadius: '6px',
+                    fontSize: '0.9rem',
+                    marginBottom: '0.75rem',
+                  }}
+                >
+                  <strong>Test Email Error:</strong> {testEmailResult.error}
+                </div>
+              )}
+
+              {/* Informational Guidance / FAQ */}
+              <div
+                style={{
+                  backgroundColor: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: '6px',
+                  padding: '0.85rem 1rem',
+                  fontSize: '0.85rem',
+                  color: '#334155',
+                  marginTop: '0.5rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.4rem',
+                }}
+              >
+                <div>
+                  <strong>OAuth Client ID:</strong>{' '}
+                  <code style={{ fontSize: '0.8rem', background: '#e2e8f0', padding: '0.15rem 0.4rem', borderRadius: '4px' }}>
+                    {GOOGLE_OAUTH_CLIENT_ID ? `${GOOGLE_OAUTH_CLIENT_ID.slice(0, 16)}...apps.googleusercontent.com` : 'Not configured'}
+                  </code>
+                </div>
+                <div style={{ marginTop: '0.25rem' }}>
+                  <strong>Do I need to set this up every time?</strong>
+                  <p style={{ margin: '0.2rem 0 0 0', color: '#64748b', lineHeight: 1.45 }}>
+                    <strong>No, this is a one-time setup.</strong> Once Lori clicks <strong>Authorize / Connect Gmail</strong> once and approves access for <code>{invoiceProfile.senderEmail || 'sttnwndwcleaning@gmail.com'}</code>, a permanent offline token is securely saved in Firestore. From then on, marking shops as done on any device sends emails automatically in the background without ever asking anyone to log in again.
+                  </p>
+                </div>
               </div>
             </div>
 
@@ -589,6 +1079,8 @@ export const SettingsPage: React.FC = () => {
               </label>
             </div>
           </div>
+
+
         </>
       )}
     </div>

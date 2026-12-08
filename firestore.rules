@@ -8,6 +8,7 @@ service cloud.firestore {
     function isApproved() {
       return isAuthenticated() && (
         request.auth.token.email == "suttonswindowcleaning@gmail.com" ||
+        request.auth.token.email == "sttnwndwcleaning@gmail.com" ||
         request.auth.token.email == "webertyrodrigues@outlook.com" ||
         (
           exists(/databases/$(database)/documents/config/settings) &&

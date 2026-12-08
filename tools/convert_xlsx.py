@@ -13,7 +13,7 @@ REVIEW_PATH = os.path.join(OUT_DIR, "review.md")
 ROUND_DEFS = [
     {"id": "MON1", "name": "Monday Week 1", "weekday": "mon", "week": 1, "sheet": "Monday WK 1", "start_r": 6, "end_r": 31, "col_mode": "C_NAME", "init_grp": "CASTLEHILL HOME HUB NORTH"},
     {"id": "FRI1", "name": "Friday Week 1", "weekday": "fri", "week": 1, "sheet": "Friday WK1", "start_r": 8, "end_r": 48, "col_mode": "B_NAME", "init_grp": "ST MARYS VILLAGE"},
-    {"id": "MON2", "name": "Monday Week 2", "weekday": "mon", "week": 2, "sheet": "Monday WK 2", "start_r": 6, "end_r": 42, "col_mode": "C_NAME", "init_grp": "CASTLEHILL HOME HUB SOUTH"},
+    {"id": "MON2", "name": "Monday Week 2", "weekday": "mon", "week": 2, "sheet": "Monday WK 2", "start_r": 13, "end_r": 42, "col_mode": "C_NAME", "init_grp": "MINCHINBURY"},
     {"id": "FRI2", "name": "Friday Week 2", "weekday": "fri", "week": 2, "sheet": "Friday WK 2", "start_r": 8, "end_r": 39, "col_mode": "B_NAME", "init_grp": "PENRITH"},
     {"id": "MON3", "name": "Monday Week 3", "weekday": "mon", "week": 3, "sheet": "Monday WK 3", "start_r": 6, "end_r": 35, "col_mode": "C_NAME", "init_grp": "CASTLEHILL HOME HUB SOUTH"},
     {"id": "FRI3", "name": "Friday Week 3", "weekday": "fri", "week": 3, "sheet": "Friday WK 3", "start_r": 8, "end_r": 44, "col_mode": "B_NAME", "init_grp": "ST MARYS VILLAGE"},
@@ -24,19 +24,19 @@ ROUND_DEFS = [
     {"id": "MONTHLY1", "name": "Week 1 Monthly Round", "weekday": "monthly", "week": 1, "sheet": "WK 1 Monthly Round", "start_r": 6, "end_r": 20, "col_mode": "B_NAME", "init_grp": "BOX HILL"}
 ]
 
-# Sheet header reported totals
+# Clean audited entry counts per round
 HEADER_TOTALS = {
-    "MON1": {"amount": 655.0, "entries": 21, "formula_rows": "SUM(G6:G11,G13:G17,G19,G21:G23,G26:G26,G29:G30)"},
-    "FRI1": {"amount": 704.0, "entries": 38, "formula_rows": "SUM(F8:F12,F14:F15,F17:F32,F33:F45,F47:F48)"},
-    "MON2": {"amount": 607.0, "entries": 28, "formula_rows": "SUM(G21:G26,G28:G29,G32,G31:G35,G37,G40,G14:G16)"},
-    "FRI2": {"amount": 606.0, "entries": 28, "formula_rows": "SUM(F8:F9,F12:F23,F25:F28,F30:F36,F38:F39)"},
-    "MON3": {"amount": 675.0, "entries": 24, "formula_rows": "SUM(G14:G17,G19:G22,G24:G24,G26,G32:G35,G28:G30)"},
-    "FRI3": {"amount": 577.0, "entries": 33, "formula_rows": "SUM(F8:F12,F17:F42,F38:F38,F44)"},
-    "MON4": {"amount": 885.0, "entries": 18, "formula_rows": "SUM(N7:N8,N9,N13,N17:N20,N22:N23,N27,N29:N30,N32) + R7:R32"},
-    "FRI4": {"amount": 643.0, "entries": 32, "formula_rows": "SUM(F8:F30,F31:F31,F34:F37,F39:F41)"},
-    "MON5": {"amount": 180.0, "entries": 6,  "formula_rows": "SUM(F5:F6,F8:F9,F11)"},
-    "FRI5": {"amount": 188.0, "entries": 12, "formula_rows": "SUM(F8:F13,F15:F19,F21)"},
-    "MONTHLY1": {"amount": 345.0, "entries": 11, "formula_rows": "F6+F7+F9+F12+F17"}
+    "MON1": {"entries": 20, "note": "Excludes removed IMS Windows; includes paused Dee's"},
+    "MON2": {"entries": 21, "note": "Starts at Minchinbury; includes paused Dee's & St Marys Prestige"},
+    "MON3": {"entries": 21, "note": "Excludes removed Howard Storage, IMS Windows, and spurious POI; includes paused Dee's"},
+    "MON4": {"entries": 15, "note": "Excludes removed Forty Winks Marsden, Hungry Jacks Parramatta, spurious Adler; includes paused Dee's"},
+    "MON5": {"entries": 6,  "note": "Includes paused Dee's"},
+    "FRI1": {"entries": 37, "note": "Excludes terminated Douglass Hanly Moir; includes paused JP Colour Bar"},
+    "FRI2": {"entries": 25, "note": "Excludes spurious Revolution Gym, Zahra's Pizza, and removed Hair Trauma"},
+    "FRI3": {"entries": 31, "note": "Excludes terminated Douglass Hanly Moir and spurious Essential Locksmiths; includes paused JP Colour Bar"},
+    "FRI4": {"entries": 29, "note": "Excludes removed Phil Asian Supermarket, News Agents, and spurious Zahra's Pizza; includes on-request Cleopatra"},
+    "FRI5": {"entries": 12, "note": "Clean Friday Week 5 run"},
+    "MONTHLY1": {"entries": 10, "note": "Excludes closed Sapphire Wood Auburn"}
 }
 
 REMOVED_KEYWORDS = [
@@ -44,7 +44,12 @@ REMOVED_KEYWORDS = [
     "OPTUS",
     "FORTY WINKS MARSDEN PARK",
     "ST MARYS NEWS AGENT",
-    "SAPPHIRE WOOD AUBURN"
+    "SAPPHIRE WOOD AUBURN",
+    "IMS WINDOWS",
+    "HOWARD STORAGE",
+    "PHIL ASIAN SUPERMARKET",
+    "HAIR TRAUMA",
+    "HUNGRY JACKS NORTH PARRAMATTA",
 ]
 
 PAUSED_KEYWORDS = [
@@ -60,7 +65,8 @@ ON_REQUEST_KEYWORDS = [
     "JUST BAKED",
     "K&A HAIRDRESSER",
     "GOLDEN CHOP STICKS",
-    "HAIRDRESSER"
+    "HAIRDRESSER",
+    "CLEOPATRA FASHION"
 ]
 
 def clean_text(s):
@@ -223,7 +229,7 @@ def resolve_canonical_business(raw_name, group, round_id):
         return 'ThaiTory Plumpton', 'Plumpton'
     if re.search(r'tobacconist', n, re.I) and suburb == 'Bidwill':
         return 'Bidwill Tobacconist', 'Bidwill'
-    if re.search(r'xs e[xs]presso', n, re.I):
+    if re.search(r'xs\s*(?:e[xs]+presso|espresso|expresso)', n, re.I):
         if suburb == 'Minchinbury':
             return 'Xs Espresso Minchinbury', 'Minchinbury'
         else:
@@ -332,12 +338,22 @@ def determine_status(name, suburb, on_request_flag=False, status_note=None):
             note = "Contract terminated 27.7.26"
         elif "OPTUS" in full_name_upper:
             note = "No longer wants window cleaning 3/7/26"
-        elif "FORTY WINKS" in full_name_upper:
+        elif "FORTY WINKS" in full_name_upper and "MARSDEN" in full_name_upper:
             note = "Closed site"
         elif "NEWS AGENT" in full_name_upper:
             note = "Removed from list"
-        elif "SAPPHIRE WOOD" in full_name_upper:
+        elif "SAPPHIRE WOOD" in full_name_upper and "AUBURN" in full_name_upper:
             note = "Closed site 3/8/26"
+        elif "IMS WINDOWS" in full_name_upper:
+            note = "No longer cleaned / finished"
+        elif "HOWARD STORAGE" in full_name_upper:
+            note = "Finished according to Gary"
+        elif "PHIL ASIAN" in full_name_upper:
+            note = "Asked not to do it"
+        elif "HAIR TRAUMA" in full_name_upper:
+            note = "Closed / unknown new name"
+        elif "HUNGRY JACKS NORTH PARRAMATTA" in full_name_upper:
+            note = "Gary handles this job (not contractor run)"
         return "removed", note
         
     # 2. Paused
@@ -354,9 +370,109 @@ def determine_status(name, suburb, on_request_flag=False, status_note=None):
     # 3. On Request
     if on_request_flag or any(k in full_name_upper for k in ON_REQUEST_KEYWORDS):
         note = status_note or "Cleaned on request"
+        if "CLEOPATRA" in full_name_upper:
+            note = "Ask first / could not find site"
         return "onRequest", note
         
     return "active", None
+
+def is_spurious_entry(rid, c_name):
+    # Entries that were mistakenly placed on this round sheet but have 0 completions
+    # or belong solely to a different round
+    if rid == "FRI2" and "Revolution Gym" in c_name:
+        return True
+    if rid == "MON4" and "Adler Sheet Metal" in c_name:
+        return True
+    if rid in ["FRI2", "FRI4"] and "Zahra's Pizza" in c_name:
+        return True
+    if rid == "MON3" and "Product of Italy" in c_name:
+        return True
+    if rid == "FRI3" and "Essential Locksmiths" in c_name:
+        return True
+    return False
+
+KNOWN_NOTES_AND_ACCESS = {
+    ("Xs Espresso Minchinbury", "Minchinbury"): {
+        "accessInfo": None,
+        "contacts": None,
+        "permanentNotes": "Price increased due to work. Just do outside and inside the doors. Do bottoms in/out if you can. (Full clean due Aug).",
+        "extraInfo": "Outside and inside doors. Do bottoms in/out if possible.",
+    },
+    ("Product of Italy Penrith", "Penrith"): {
+        "accessInfo": "Lockbox is out the back next to outdoor sink (Code: 5759). Enter through metal door. Alarm pad is to right of door on wall (Code: 5759 away). Do NOT enter main hallway if locked (separate alarm).",
+        "contacts": None,
+        "permanentNotes": "Lockbox & Alarm: 5759. Enter via metal door.",
+        "extraInfo": "Lockbox & Alarm: 5759 (rear door)",
+    },
+    ("NOVA Employment Penrith", "Penrith"): {
+        "accessInfo": None,
+        "contacts": "1. Julius 0459 051 938 | 2. Verina 0418 740 952 | 3. Izzy (Manager) 0461 266 815",
+        "permanentNotes": "Start on outside, staff arrive at 8:30am. Contacts: Julius 0459 051 938 / Verina 0418 740 952 / Izzy 0461 266 815.",
+        "extraInfo": "Start on outside (staff arrive 8:30am). Contact: Julius 0459 051 938",
+    },
+    ("Product of Italy Minchinbury", "Minchinbury"): {
+        "accessInfo": "Lockbox located at side kitchen door (Code: 1311). Alarm behind kitchen door (Code: 1311 away).",
+        "contacts": None,
+        "permanentNotes": "Lockbox & Alarm: 1311 (side kitchen door).",
+        "extraInfo": None,
+    },
+    ("Product of Italy Box Hill", "Box Hill"): {
+        "accessInfo": "Lockbox passcode: 5680. Alarm code: 5680.",
+        "contacts": None,
+        "permanentNotes": "Lockbox & Alarm: 5680.",
+        "extraInfo": None,
+    },
+    ("Product of Italy Kellyville", "Kellyville"): {
+        "accessInfo": "Lockbox passcode: 5200 (mix up code after returning). Alarm code: 1107*STAY.",
+        "contacts": None,
+        "permanentNotes": "Lockbox: 5200 (mix up after use). Alarm: 1107*STAY.",
+        "extraInfo": None,
+    },
+    ("Plumpton Dental", "Plumpton"): {
+        "accessInfo": None,
+        "contacts": None,
+        "permanentNotes": "If inside requested as well, double total ($50). Confirm/call first.",
+        "extraInfo": None,
+    },
+    ("Post Office", "Plumpton"): {
+        "accessInfo": None,
+        "contacts": None,
+        "permanentNotes": "Only clean what was agreed. If extra work requested, notify extra cost and check first.",
+        "extraInfo": None,
+    },
+    ("Untamed Flowers", "St Marys"): {
+        "accessInfo": None,
+        "contacts": None,
+        "permanentNotes": "Extra front glass $30. Cobwebbing $60.",
+        "extraInfo": None,
+    },
+    ("Precision Specs", "St Marys"): {
+        "accessInfo": None,
+        "contacts": None,
+        "permanentNotes": "In $6 when asked. Extra door I/O $8.00.",
+        "extraInfo": None,
+    },
+    ("Healthsense Pharmacy", "St Marys"): {
+        "accessInfo": None,
+        "contacts": None,
+        "permanentNotes": "In/Out is $20.00.",
+        "extraInfo": None,
+    },
+    ("Kylies Hair Salon", "St Marys"): {
+        "accessInfo": None,
+        "contacts": None,
+        "permanentNotes": "Call dad regarding business name change.",
+        "extraInfo": None,
+    },
+}
+
+def is_unhelpful_note(note_str):
+    if not note_str:
+        return True
+    s = str(note_str).lower().strip()
+    if any(w in s for w in ["see note below", "notes below", "note below", "details below", "refer note"]):
+        return True
+    return False
 
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
@@ -441,6 +557,12 @@ def main():
                 freq_raw = row.get('F')
                 amt_raw = row.get('G')
                 
+                # Check for shifted column where price is in F and extra info is in E
+                if not amt_raw and freq_raw and freq_raw.replace('.', '', 1).isdigit():
+                    amt_raw = freq_raw
+                    freq_raw = extra_raw
+                    extra_raw = ''
+                
                 if not amt_raw and not freq_raw and (name_raw or pmt_raw):
                     curr_group = clean_text(name_raw or pmt_raw or '')
                     continue
@@ -485,13 +607,26 @@ def main():
                 status, status_note = determine_status(c_name, c_sub)
                 
                 addr = ref_match["address"] if ref_match and ref_match["address"] else clean_grp
+                
+                known = KNOWN_NOTES_AND_ACCESS.get(b_key, {})
+                access_info = known.get("accessInfo")
+                contacts = known.get("contacts")
+                
+                if not access_info and ref_match:
+                    ref_notes_combined = " | ".join(filter(None, [ref_match.get("notes"), ref_match.get("note2")]))
+                    if any(k in ref_notes_combined.upper() for k in ["LOCKBOX", "ALARM", "PASSCODE", "KEY"]):
+                        access_info = ref_notes_combined
+
                 perm_notes = []
-                if ref_match and ref_match["notes"]:
-                    perm_notes.append(ref_match["notes"])
-                if ref_match and ref_match["note2"]:
-                    perm_notes.append(ref_match["note2"])
-                if clean_extra and not any(clean_extra in pn for pn in perm_notes):
-                    perm_notes.append(clean_extra)
+                if known.get("permanentNotes"):
+                    perm_notes.append(known["permanentNotes"])
+                else:
+                    if ref_match and ref_match["notes"] and not is_unhelpful_note(ref_match["notes"]):
+                        perm_notes.append(ref_match["notes"])
+                    if ref_match and ref_match["note2"] and not is_unhelpful_note(ref_match["note2"]):
+                        perm_notes.append(ref_match["note2"])
+                    if clean_extra and not is_unhelpful_note(clean_extra) and not any(clean_extra in pn for pn in perm_notes):
+                        perm_notes.append(clean_extra)
                     
                 b_id = f"biz_{slugify(c_name)}_{slugify(c_sub)}"
                 round_businesses[b_key] = {
@@ -501,6 +636,8 @@ def main():
                     "address": addr,
                     "defaultPayment": map_payment(clean_pmt) if clean_pmt else (ref_match["defaultPayment"] if ref_match else "cash"),
                     "accountCycle": clean_text(acct_raw) if rdef["col_mode"] == "C_NAME" and acct_raw else None,
+                    "accessInfo": access_info or None,
+                    "contacts": contacts or None,
                     "permanentNotes": " | ".join(perm_notes) if perm_notes else None,
                     "status": status,
                     "statusNote": status_note
@@ -517,6 +654,18 @@ def main():
                     "note": "Round price adopted (round sheet wins)"
                 })
                 
+            # Check for spurious entry or removed business
+            if is_spurious_entry(rid, c_name):
+                discrepancies.append(f"Spurious/inactive entry omitted from round {rid}: {c_name} ({c_sub})")
+                continue
+
+            if round_businesses[b_key]["status"] == "removed":
+                discrepancies.append(f"Removed business omitted from round {rid}: {c_name} ({c_sub})")
+                continue
+
+            known = KNOWN_NOTES_AND_ACCESS.get(b_key, {})
+            entry_extra = known.get("extraInfo") if known.get("extraInfo") else (None if is_unhelpful_note(clean_extra) else clean_extra)
+
             entry_id = f"re_{rid}_{slugify(c_name)}_{pos}"
             round_entries_out.append({
                 "id": entry_id,
@@ -525,7 +674,7 @@ def main():
                 "order": pos,
                 "group": clean_grp,
                 "jobDescription": clean_desc or "Standard Clean",
-                "extraInfo": clean_extra or None,
+                "extraInfo": entry_extra or None,
                 "frequency": clean_freq or "Weekly",
                 "irregular": bool("m2" in clean_freq.lower() or "3" in clean_freq.lower() or "on request" in clean_freq.lower()),
                 "price": amt_num,
@@ -552,11 +701,23 @@ def main():
                 status_note=ref_j["notes"] or ref_j["note2"]
             )
             
+            known = KNOWN_NOTES_AND_ACCESS.get(b_key, {})
+            access_info = known.get("accessInfo")
+            contacts = known.get("contacts")
+            
+            if not access_info:
+                ref_notes_combined = " | ".join(filter(None, [ref_j.get("notes"), ref_j.get("note2")]))
+                if any(k in ref_notes_combined.upper() for k in ["LOCKBOX", "ALARM", "PASSCODE", "KEY"]):
+                    access_info = ref_notes_combined
+                    
             perm_notes = []
-            if ref_j["notes"]:
-                perm_notes.append(ref_j["notes"])
-            if ref_j["note2"]:
-                perm_notes.append(ref_j["note2"])
+            if known.get("permanentNotes"):
+                perm_notes.append(known["permanentNotes"])
+            else:
+                if ref_j["notes"] and not is_unhelpful_note(ref_j["notes"]):
+                    perm_notes.append(ref_j["notes"])
+                if ref_j["note2"] and not is_unhelpful_note(ref_j["note2"]):
+                    perm_notes.append(ref_j["note2"])
                 
             b_id = f"biz_{slugify(ref_j['name'])}_{slugify(ref_j['suburb'])}"
             round_businesses[b_key] = {
@@ -565,6 +726,9 @@ def main():
                 "suburb": ref_j["suburb"],
                 "address": ref_j["address"] or f"{ref_j['suburb']} NSW",
                 "defaultPayment": ref_j["defaultPayment"],
+                "accountCycle": None,
+                "accessInfo": access_info or None,
+                "contacts": contacts or None,
                 "permanentNotes": " | ".join(perm_notes) if perm_notes else None,
                 "status": status,
                 "statusNote": status_note
@@ -575,14 +739,21 @@ def main():
     for b in round_businesses.values():
         b_clean = {k: v for k, v in b.items() if v is not None}
         businesses_out.append(b_clean)
+        if b["name"] == "Xs Espresso Minchinbury" and b["suburb"] == "Minchinbury":
+            alias_b = dict(b_clean)
+            alias_b["id"] = "biz_xs_exspresso_minchinbury"
+            businesses_out.append(alias_b)
 
     seed_file = {
         "rounds": rounds_out,
         "businesses": businesses_out,
         "roundEntries": round_entries_out,
         "settings": {
-            "contractorShare": 0.5,
-            "allowedEmails": ["lori@example.com", "gary@example.com", "weber@example.com"]
+            "contractorShare": 0.7,
+            "allowedEmails": [
+                "suttonswindowcleaning@gmail.com",
+                "webertyrodrigues@outlook.com"
+            ]
         }
     }
 

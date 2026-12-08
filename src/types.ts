@@ -24,6 +24,7 @@ export interface Business {
   accountCycle?: string;
   accessInfo?: string;
   contacts?: string;
+  email?: string;
   permanentNotes?: string;
   status: BusinessStatus;
   statusNote?: string;
@@ -42,6 +43,7 @@ export interface Round {
 export interface RoundEntry {
   id: string;
   businessId: string;
+  jobId?: string;
   roundId: RoundId;
   order: number;
   group: string;
@@ -64,11 +66,15 @@ export interface Day {
   closed: boolean;
 }
 
+export type DocType = 'invoice' | 'receipt';
+
 export interface Visit {
   id: string;
   roundEntryId?: string;
   businessId?: string;
+  jobId?: string;
   name: string;
+  jobDescription?: string;
   order: number;
   group: string;
   price: number;
@@ -80,12 +86,28 @@ export interface Visit {
   note?: string;
   updatedBy: string;
   updatedAt: number;
+  docType?: DocType;
+  docNumber?: string;
+  emailStatus?: 'sent' | 'error';
+  emailTo?: string;
+  emailedAt?: number;
+  emailError?: string;
+  gmailMessageId?: string;
+  paid?: boolean;
+  paidAt?: number;
+  unpaid?: boolean;
+  solvedAt?: number;
+  frequency?: string;
+  followUp?: boolean;
+  prevLastDoneDate?: string;
+  noteId?: string;
 }
 
 export interface Note {
   id: string;
   businessId?: string;
   dayId?: string;
+  visitId?: string;
   date: string;
   text: string;
   followUp: boolean;
@@ -93,7 +115,66 @@ export interface Note {
   author: string;
 }
 
+export interface InvoiceProfile {
+  tradingName: string;
+  abn: string;
+  address?: string;
+  phone?: string;
+  senderEmail: string;
+  bankName?: string;
+  bsb?: string;
+  accountNumber?: string;
+  accountName?: string;
+  paymentTermsDays: number;
+}
+
 export interface Settings {
   contractorShare: number;
   allowedEmails: string[];
+  invoiceProfile?: InvoiceProfile;
+}
+
+export interface DocumentData {
+  type: DocType;
+  number: string;
+  issueDate: string;
+  dueDate?: string;
+  seller: InvoiceProfile;
+  customer: {
+    name: string;
+    address?: string;
+    email: string[];
+  };
+  lines: {
+    description: string;
+    amount: number;
+  }[];
+  total: number;
+  paymentMethod: PaymentType;
+  accountCycle?: string;
+}
+
+export interface BusinessCleanRecord {
+  id: string;
+  dayId: string;
+  date: string;
+  roundId?: RoundId;
+  status: 'pending' | 'done' | 'notDone';
+  notDoneReason?: NotDoneReason;
+  price: number;
+  amount: number;
+  payment: PaymentType;
+  paid?: boolean;
+  paidAt?: number;
+  unpaid?: boolean;
+  isExtra: boolean;
+  note?: string;
+  docType?: DocType;
+  docNumber?: string;
+  emailStatus?: 'sent' | 'error';
+  updatedBy?: string;
+  updatedAt?: number;
+  group?: string;
+  frequency?: string;
+  jobDescription?: string;
 }

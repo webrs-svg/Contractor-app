@@ -195,6 +195,33 @@
   color: var(--primary, #1976d2);
 }
 
+.run-visit-frequency {
+  font-size: 0.76rem;
+  color: var(--text-muted, #6c757d);
+  margin-top: 0.15rem;
+  margin-bottom: 0.2rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  font-weight: 500;
+  letter-spacing: 0.15px;
+}
+
+.run-visit-freq-sep {
+  color: #94a3b8;
+}
+
+.run-visit-job-desc {
+  color: #334155;
+  background: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  border-radius: 4px;
+  padding: 0.06rem 0.4rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
 .run-visit-meta {
   display: flex;
   flex-wrap: wrap;
@@ -214,6 +241,50 @@
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1;
+}
+
+/* Email Light Check */
+.badge-email-light {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.badge-email-light.green {
+  background: #f0fdf4;
+  color: #15803d;
+  border: 1px solid #bbf7d0;
+}
+
+.badge-email-light.red {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+.email-light-bulb {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.email-light-bulb.green {
+  background-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25), 0 0 6px rgba(34, 197, 94, 0.9);
+}
+
+.email-light-bulb.red {
+  background-color: #ef4444;
+  box-shadow: 0 0 0 2px rgba(239, 68, 68, 0.25), 0 0 6px rgba(239, 68, 68, 0.9);
 }
 
 .badge-cash {

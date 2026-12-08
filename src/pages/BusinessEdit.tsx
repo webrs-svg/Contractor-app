@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Business,
@@ -11,10 +11,19 @@ import {
   watchBusiness,
   saveBusiness,
   deleteBusiness,
-  listRoundEntries,
-  saveRoundEntry,
+  watchAllRoundEntries,
+  deleteBusinessJob,
+  syncOpenDaysForBusinessStatus,
 } from '../data/api';
 import { StatusBadge } from '../components/admin/StatusBadge';
+import { parseEmails } from '../lib/documents';
+import {
+  BusinessJobGroup,
+  groupEntriesByJob,
+  parseIntervalFrequency,
+} from '../lib/rounds';
+import { CleanHistoryView } from '../components/business/CleanHistoryView';
+import { JobScheduleForm } from '../components/business/JobScheduleForm';
 
 const ALL_ROUNDS: { id: RoundId; label: string }[] = [
   { id: 'MON1', label: 'MON 1 (Week 1 Monday)' },
@@ -59,6 +68,7 @@ export const BusinessEdit: React.FC = () => {
     accountCycle: '',
     accessInfo: '',
     contacts: '',
+    email: '',
     permanentNotes: '',
     status: 'active',
     statusNote: '',
@@ -66,22 +76,34 @@ export const BusinessEdit: React.FC = () => {
 
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const loadedStatusRef = useRef<BusinessStatus | null>(null);
   const [roundEntries, setRoundEntries] = useState<RoundEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(!isNew);
 
-  // Edit/Add round entry modal/inline state
-  const [editingEntry, setEditingEntry] = useState<Partial<RoundEntry> | null>(null);
-  const [savingEntry, setSavingEntry] = useState(false);
-  const [showPriceHistoryModal, setShowPriceHistoryModal] = useState<RoundEntry | null>(null);
+  // Add/Edit job modal state
+  const [editingJobModal, setEditingJobModal] = useState<{
+    mode: 'edit' | 'new';
+    job?: BusinessJobGroup;
+  } | null>(null);
+  const [showPriceHistoryModal, setShowPriceHistoryModal] = useState<{
+    title: string;
+    currentPrice: number;
+    history: { date: string; from: number; to: number; by: string }[];
+  } | null>(null);
 
   // Load business data
   useEffect(() => {
-    if (isNew) return;
+    if (isNew) {
+      loadedStatusRef.current = null;
+      return;
+    }
 
     const unsubscribe = watchBusiness(id!, (b) => {
       if (b) {
+        loadedStatusRef.current = b.status || 'active';
         setForm(b);
       } else {
+        loadedStatusRef.current = null;
         alert('Business not found');
         navigate('/businesses');
       }
@@ -91,25 +113,21 @@ export const BusinessEdit: React.FC = () => {
     return () => unsubscribe();
   }, [id, isNew, navigate]);
 
-  // Load round entries for this business
-  const refreshRoundEntries = async () => {
-    if (isNew || !id) return;
-    try {
-      setLoadingEntries(true);
-      const entries = await listRoundEntries(undefined, id);
-      setRoundEntries(entries);
-    } catch (err) {
-      console.error('Failed to load round entries:', err);
-    } finally {
-      setLoadingEntries(false);
-    }
-  };
-
+  // Watch round entries live for this business so changes from Rounds tab reflect immediately
   useEffect(() => {
-    if (!isNew && id) {
-      refreshRoundEntries();
+    if (isNew || !id) {
+      setLoadingEntries(false);
+      return;
     }
+    setLoadingEntries(true);
+    const unsub = watchAllRoundEntries((all) => {
+      setRoundEntries(all.filter((e) => e.businessId === id));
+      setLoadingEntries(false);
+    });
+    return () => unsub();
   }, [id, isNew]);
+
+  const jobGroups = useMemo(() => groupEntriesByJob(roundEntries), [roundEntries]);
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -132,14 +150,30 @@ export const BusinessEdit: React.FC = () => {
       return;
     }
 
+    if (form.email && form.email.trim()) {
+      const parsed = parseEmails(form.email);
+      if (parsed.length === 0) {
+        alert('Please enter a valid email address (e.g. accounts@example.com). Multiple emails can be separated by commas.');
+        return;
+      }
+    }
+
     try {
       setSaving(true);
+      const prevStatus = loadedStatusRef.current;
+      const nextStatus: BusinessStatus = form.status || 'active';
       const savedId = await saveBusiness({
         ...form,
         id: isNew ? undefined : id,
         name: form.name.trim(),
         suburb: form.suburb.trim(),
+        email: form.email?.trim() || '',
       });
+
+      if (!isNew && prevStatus && prevStatus !== nextStatus) {
+        await syncOpenDaysForBusinessStatus(savedId, nextStatus);
+        loadedStatusRef.current = nextStatus;
+      }
 
       if (isNew) {
         navigate(`/businesses/${savedId}`, { replace: true });
@@ -174,46 +208,30 @@ export const BusinessEdit: React.FC = () => {
     }
   };
 
-  // Open round entry modal for new entry
-  const handleAddNewRoundEntry = () => {
+  // Open job schedule modal for a new job
+  const handleAddNewJob = () => {
     if (isNew || !id) {
-      alert('Please save the business first before adding it to a round.');
+      alert('Please save the business first before adding a scheduled job.');
       return;
     }
-    setEditingEntry({
-      businessId: id,
-      roundId: 'MON1',
-      order: roundEntries.length,
-      group: '',
-      jobDescription: '',
-      extraInfo: '',
-      frequency: 'Monthly',
-      irregular: false,
-      price: 0,
-      active: true,
-    });
+    setEditingJobModal({ mode: 'new' });
   };
 
-  const handleSaveRoundEntry = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingEntry || !editingEntry.roundId || !id) return;
-
+  const handleDeleteJob = async (job: BusinessJobGroup) => {
+    if (!id) return;
+    const label = job.jobDescription || 'this job';
+    if (!confirm(`Are you sure you want to delete "${label}" from all its scheduled rounds?`)) {
+      return;
+    }
     try {
-      setSavingEntry(true);
-      await saveRoundEntry({
-        ...editingEntry,
+      await deleteBusinessJob({
         businessId: id,
-        roundId: editingEntry.roundId,
-        price: Number(editingEntry.price) || 0,
-        order: Number(editingEntry.order) || 0,
+        jobId: job.jobId,
+        entryIds: job.entries.map((e) => e.id),
       });
-      setEditingEntry(null);
-      await refreshRoundEntries();
     } catch (err) {
-      console.error('Failed to save round entry:', err);
-      alert('Error saving round entry.');
-    } finally {
-      setSavingEntry(false);
+      console.error('Failed to delete job:', err);
+      alert('Error deleting job.');
     }
   };
 
@@ -467,6 +485,30 @@ export const BusinessEdit: React.FC = () => {
 
           <div>
             <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+              ✉ Email Address (for receipts & invoices)
+            </label>
+            <input
+              type="text"
+              name="email"
+              value={form.email || ''}
+              onChange={handleChange}
+              placeholder="e.g. accounts@business.com.au (comma-separated for multiple)"
+              style={{
+                width: '100%',
+                padding: '0.6rem 0.8rem',
+                borderRadius: '6px',
+                border: '1px solid var(--border)',
+                fontSize: '0.95rem',
+                minHeight: '44px',
+              }}
+            />
+            <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.25rem' }}>
+              Used to send automated receipts (cash/prepaid) or invoices (transfer/account/cheque). Multiple emails can be separated by commas.
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
               Contacts
             </label>
             <textarea
@@ -546,7 +588,7 @@ export const BusinessEdit: React.FC = () => {
         </div>
       </form>
 
-      {/* Associated Round Entries Section */}
+      {/* Associated Scheduled Jobs & Frequency Section */}
       {!isNew && (
         <div className="card" style={{ marginTop: '1.5rem' }}>
           <div
@@ -562,46 +604,54 @@ export const BusinessEdit: React.FC = () => {
             }}
           >
             <div>
-              <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Round Entries</h3>
+              <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Scheduled Jobs &amp; Frequency</h3>
               <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                Rounds this business is scheduled on, price, frequency, and route position.
+                Jobs scheduled for this business, their frequencies, rounds, and pricing. Syncs live with the Rounds tab.
               </p>
             </div>
             <button
               type="button"
               className="btn"
               style={{ minHeight: '40px', padding: '0.4rem 0.9rem', fontSize: '0.9rem' }}
-              onClick={handleAddNewRoundEntry}
+              onClick={handleAddNewJob}
             >
-              + Add to Another Round
+              + Add Job
             </button>
           </div>
 
           {loadingEntries ? (
             <p style={{ color: 'var(--text-muted)', textAlign: 'center', padding: '1.5rem' }}>
-              Loading round entries...
+              Loading scheduled jobs...
             </p>
-          ) : roundEntries.length === 0 ? (
+          ) : jobGroups.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>
               <p>This business is not assigned to any round yet.</p>
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={handleAddNewRoundEntry}
+                onClick={handleAddNewJob}
                 style={{ marginTop: '0.5rem' }}
               >
-                Assign to a Round
+                + Add Scheduled Job
               </button>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              {roundEntries.map((re) => {
-                const roundInfo = ALL_ROUNDS.find((r) => r.id === re.roundId);
-                const hasPriceHistory = re.priceHistory && re.priceHistory.length > 0;
+              {jobGroups.map((job) => {
+                const isInterval = Boolean(
+                  parseIntervalFrequency(job.frequency) || parseIntervalFrequency(job.customInterval)
+                );
+                const combinedHistory = Array.from(
+                  new Map(
+                    job.entries
+                      .flatMap((e) => e.priceHistory || [])
+                      .map((h) => [`${h.date}|${h.from}|${h.to}|${h.by}`, h])
+                  ).values()
+                );
 
                 return (
                   <div
-                    key={re.id}
+                    key={job.jobKey}
                     style={{
                       border: '1px solid var(--border)',
                       borderRadius: '6px',
@@ -609,8 +659,8 @@ export const BusinessEdit: React.FC = () => {
                       display: 'flex',
                       flexDirection: 'column',
                       gap: '0.5rem',
-                      backgroundColor: re.active ? 'white' : '#f8f9fa',
-                      opacity: re.active ? 1 : 0.75,
+                      backgroundColor: job.active ? 'white' : '#f8f9fa',
+                      opacity: job.active ? 1 : 0.75,
                     }}
                   >
                     <div
@@ -623,23 +673,30 @@ export const BusinessEdit: React.FC = () => {
                       }}
                     >
                       <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                          <span
-                            style={{
-                              fontWeight: 700,
-                              fontSize: '1rem',
-                              backgroundColor: '#e3f2fd',
-                              color: '#0d47a1',
-                              padding: '0.2rem 0.5rem',
-                              borderRadius: '4px',
-                            }}
-                          >
-                            {re.roundId}
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontWeight: 700, fontSize: '1.02rem', color: 'var(--text)' }}>
+                            {job.jobDescription || 'Standard Clean'}
                           </span>
-                          <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>
-                            {roundInfo?.label}
-                          </span>
-                          {!re.active && (
+                          {job.roundIds.map((rId) => {
+                            const roundInfo = ALL_ROUNDS.find((r) => r.id === rId);
+                            return (
+                              <span
+                                key={rId}
+                                title={roundInfo?.label || rId}
+                                style={{
+                                  fontWeight: 700,
+                                  fontSize: '0.78rem',
+                                  backgroundColor: '#e3f2fd',
+                                  color: '#0d47a1',
+                                  padding: '0.15rem 0.45rem',
+                                  borderRadius: '4px',
+                                }}
+                              >
+                                {rId}
+                              </span>
+                            );
+                          })}
+                          {!job.active && (
                             <span
                               style={{
                                 fontSize: '0.75rem',
@@ -651,21 +708,49 @@ export const BusinessEdit: React.FC = () => {
                               Inactive
                             </span>
                           )}
+                          {job.irregular && (
+                            <span
+                              style={{
+                                fontSize: '0.75rem',
+                                backgroundColor: '#fef3c7',
+                                color: '#b45309',
+                                padding: '0.1rem 0.4rem',
+                                borderRadius: '4px',
+                              }}
+                            >
+                              Irregular
+                            </span>
+                          )}
                         </div>
-                        <div style={{ fontSize: '0.9rem', marginTop: '0.3rem' }}>
-                          <strong>Job:</strong> {re.jobDescription || 'Standard clean'}
-                          {re.group && <span style={{ marginLeft: '0.75rem' }}><strong>Group:</strong> {re.group}</span>}
+
+                        <div style={{ fontSize: '0.88rem', marginTop: '0.3rem', color: '#475569' }}>
+                          {job.group && (
+                            <span style={{ marginRight: '0.75rem' }}>
+                              <strong>Group:</strong> {job.group}
+                            </span>
+                          )}
+                          {job.extraInfo && (
+                            <span>
+                              <strong>Extra info:</strong> {job.extraInfo}
+                            </span>
+                          )}
                         </div>
                       </div>
 
                       <div style={{ textAlign: 'right' }}>
                         <div style={{ fontSize: '1.2rem', fontWeight: 700, color: 'var(--success)' }}>
-                          ${re.price}
+                          ${job.price}
                         </div>
-                        {hasPriceHistory && (
+                        {combinedHistory.length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setShowPriceHistoryModal(re)}
+                            onClick={() =>
+                              setShowPriceHistoryModal({
+                                title: job.jobDescription || job.roundIds.join(', '),
+                                currentPrice: job.price,
+                                history: combinedHistory,
+                              })
+                            }
                             style={{
                               background: 'none',
                               border: 'none',
@@ -676,7 +761,7 @@ export const BusinessEdit: React.FC = () => {
                               cursor: 'pointer',
                             }}
                           >
-                            Price history ({re.priceHistory.length})
+                            Price history ({combinedHistory.length})
                           </button>
                         )}
                       </div>
@@ -691,15 +776,34 @@ export const BusinessEdit: React.FC = () => {
                         gap: '0.5rem',
                         fontSize: '0.85rem',
                         color: 'var(--text-muted)',
-                        paddingTop: '0.4rem',
+                        paddingTop: '0.45rem',
                         borderTop: '1px solid #f0f0f0',
                       }}
                     >
-                      <div>
-                        <span>Frequency: <strong>{re.frequency || 'N/A'}</strong></span>
-                        <span style={{ marginLeft: '0.75rem' }}>Route Order: <strong>#{re.order}</strong></span>
-                        {re.lastDoneDate && (
-                          <span style={{ marginLeft: '0.75rem' }}>Last done: <strong>{re.lastDoneDate}</strong></span>
+                      <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.65rem' }}>
+                        {isInterval ? (
+                          <span
+                            style={{
+                              color: '#047857',
+                              backgroundColor: '#dcfce7',
+                              border: '1px solid #86efac',
+                              padding: '0.12rem 0.45rem',
+                              borderRadius: '4px',
+                              fontSize: '0.78rem',
+                              fontWeight: 600,
+                            }}
+                          >
+                            ⏱ Rebounding ({job.frequency})
+                          </span>
+                        ) : (
+                          <span>
+                            Frequency: <strong>{job.frequency || 'N/A'}</strong>
+                          </span>
+                        )}
+                        {job.lastDoneDate && (
+                          <span>
+                            Last done: <strong>{job.lastDoneDate}</strong>
+                          </span>
                         )}
                       </div>
 
@@ -708,9 +812,26 @@ export const BusinessEdit: React.FC = () => {
                           type="button"
                           className="btn btn-secondary"
                           style={{ minHeight: '36px', padding: '0.25rem 0.65rem', fontSize: '0.85rem' }}
-                          onClick={() => setEditingEntry(re)}
+                          onClick={() => setEditingJobModal({ mode: 'edit', job })}
                         >
-                          Edit Entry / Price
+                          Edit Job / Frequency
+                        </button>
+                        <button
+                          type="button"
+                          style={{
+                            minHeight: '36px',
+                            padding: '0.25rem 0.65rem',
+                            fontSize: '0.85rem',
+                            backgroundColor: '#fef2f2',
+                            color: '#dc2626',
+                            border: '1px solid #fecaca',
+                            borderRadius: '6px',
+                            cursor: 'pointer',
+                            fontWeight: 500,
+                          }}
+                          onClick={() => handleDeleteJob(job)}
+                        >
+                          Delete Job
                         </button>
                       </div>
                     </div>
@@ -722,8 +843,19 @@ export const BusinessEdit: React.FC = () => {
         </div>
       )}
 
-      {/* Modal: Edit or Add Round Entry */}
-      {editingEntry && (
+      {/* History of Cleans Section */}
+      {!isNew && id && (
+        <div id="clean-history" className="card" style={{ marginTop: '1.5rem' }}>
+          <CleanHistoryView
+            businessId={id}
+            businessName={form.name}
+            showTitle={true}
+          />
+        </div>
+      )}
+
+      {/* Modal: Add or Edit Scheduled Job */}
+      {editingJobModal && id && (
         <div
           style={{
             position: 'fixed',
@@ -738,7 +870,7 @@ export const BusinessEdit: React.FC = () => {
             padding: '1rem',
             zIndex: 1000,
           }}
-          onClick={() => !savingEntry && setEditingEntry(null)}
+          onClick={() => setEditingJobModal(null)}
         >
           <div
             className="card"
@@ -753,203 +885,20 @@ export const BusinessEdit: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 style={{ marginBottom: '1rem', fontSize: '1.2rem' }}>
-              {editingEntry.id ? 'Edit Round Entry' : 'Add to Round'}
+              {editingJobModal.mode === 'edit' ? 'Edit Job & Frequency' : `Add Job – ${form.name || 'Business'}`}
             </h3>
 
-            <form onSubmit={handleSaveRoundEntry}>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
-                <div>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                    Select Round *
-                  </label>
-                  <select
-                    value={editingEntry.roundId || 'MON1'}
-                    onChange={(e) => setEditingEntry({ ...editingEntry, roundId: e.target.value as RoundId })}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border)',
-                      fontSize: '0.95rem',
-                      minHeight: '44px',
-                      backgroundColor: 'white',
-                    }}
-                  >
-                    {ALL_ROUNDS.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                  <div>
-                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                      Price ($) *
-                    </label>
-                    <input
-                      type="number"
-                      step="any"
-                      min="0"
-                      required
-                      value={editingEntry.price ?? 0}
-                      onChange={(e) => setEditingEntry({ ...editingEntry, price: parseFloat(e.target.value) || 0 })}
-                      style={{
-                        width: '100%',
-                        padding: '0.6rem 0.8rem',
-                        borderRadius: '6px',
-                        border: '1px solid var(--border)',
-                        fontSize: '0.95rem',
-                        minHeight: '44px',
-                      }}
-                    />
-                    <small style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-                      Changing price records history
-                    </small>
-                  </div>
-
-                  <div>
-                    <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                      Route Order #
-                    </label>
-                    <input
-                      type="number"
-                      value={editingEntry.order ?? 0}
-                      onChange={(e) => setEditingEntry({ ...editingEntry, order: parseInt(e.target.value, 10) || 0 })}
-                      style={{
-                        width: '100%',
-                        padding: '0.6rem 0.8rem',
-                        borderRadius: '6px',
-                        border: '1px solid var(--border)',
-                        fontSize: '0.95rem',
-                        minHeight: '44px',
-                      }}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                    Group / Street Section
-                  </label>
-                  <input
-                    type="text"
-                    value={editingEntry.group || ''}
-                    placeholder="e.g. Bridge Rd - North Side"
-                    onChange={(e) => setEditingEntry({ ...editingEntry, group: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border)',
-                      fontSize: '0.95rem',
-                      minHeight: '44px',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                    Job Description
-                  </label>
-                  <input
-                    type="text"
-                    value={editingEntry.jobDescription || ''}
-                    placeholder="e.g. Outside only, Inside & outside"
-                    onChange={(e) => setEditingEntry({ ...editingEntry, jobDescription: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border)',
-                      fontSize: '0.95rem',
-                      minHeight: '44px',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                    Frequency
-                  </label>
-                  <input
-                    type="text"
-                    value={editingEntry.frequency || ''}
-                    placeholder="e.g. 4 Weekly, 8 Weekly, Fortnightly"
-                    onChange={(e) => setEditingEntry({ ...editingEntry, frequency: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border)',
-                      fontSize: '0.95rem',
-                      minHeight: '44px',
-                    }}
-                  />
-                </div>
-
-                <div>
-                  <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                    Extra Info / Notes
-                  </label>
-                  <input
-                    type="text"
-                    value={editingEntry.extraInfo || ''}
-                    placeholder="e.g. Ask for manager, ladder needed"
-                    onChange={(e) => setEditingEntry({ ...editingEntry, extraInfo: e.target.value })}
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border)',
-                      fontSize: '0.95rem',
-                      minHeight: '44px',
-                    }}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', gap: '1.5rem', marginTop: '0.25rem' }}>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', fontSize: '0.9rem' }}>
-                    <input
-                      type="checkbox"
-                      checked={editingEntry.active ?? true}
-                      onChange={(e) => setEditingEntry({ ...editingEntry, active: e.target.checked })}
-                    />
-                    Active on this round
-                  </label>
-
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', fontSize: '0.9rem' }}>
-                    <input
-                      type="checkbox"
-                      checked={editingEntry.irregular ?? false}
-                      onChange={(e) => setEditingEntry({ ...editingEntry, irregular: e.target.checked })}
-                    />
-                    Irregular clean
-                  </label>
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1rem' }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={() => setEditingEntry(null)}
-                    disabled={savingEntry}
-                    style={{ minHeight: '44px' }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="btn btn-success"
-                    disabled={savingEntry}
-                    style={{ minHeight: '44px', minWidth: '110px' }}
-                  >
-                    {savingEntry ? 'Saving...' : 'Save Entry'}
-                  </button>
-                </div>
-              </div>
-            </form>
+            <JobScheduleForm
+              key={editingJobModal.mode === 'edit' ? editingJobModal.job?.jobKey : 'new'}
+              businessId={id}
+              initialJob={editingJobModal.mode === 'edit' ? editingJobModal.job : null}
+              defaultGroup={jobGroups[0]?.group || form.suburb || ''}
+              onSaved={() => setEditingJobModal(null)}
+              onCancel={() => setEditingJobModal(null)}
+              onDeleted={
+                editingJobModal.mode === 'edit' ? () => setEditingJobModal(null) : undefined
+              }
+            />
           </div>
         </div>
       )}
@@ -983,15 +932,15 @@ export const BusinessEdit: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 style={{ marginBottom: '0.75rem', fontSize: '1.2rem' }}>
-              Price Change History ({showPriceHistoryModal.roundId})
+              Price Change History ({showPriceHistoryModal.title})
             </h3>
             <p style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginBottom: '1rem' }}>
-              Current Price: <strong>${showPriceHistoryModal.price}</strong>
+              Current Price: <strong>${showPriceHistoryModal.currentPrice}</strong>
             </p>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '300px', overflowY: 'auto' }}>
-              {showPriceHistoryModal.priceHistory && showPriceHistoryModal.priceHistory.length > 0 ? (
-                showPriceHistoryModal.priceHistory.map((h, i) => (
+              {showPriceHistoryModal.history.length > 0 ? (
+                showPriceHistoryModal.history.map((h, i) => (
                   <div
                     key={i}
                     style={{

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { dayTotals, monthTotals, round2 } from './totals';
+import { dayTotals, monthTotals, round2, hasDayActivity } from './totals';
 import { Visit, Day } from '../types';
 
 describe('round2', () => {
@@ -524,5 +524,141 @@ describe('monthTotals', () => {
     expect(res.bankedDifference).toBe(0); // 300 - 300
     expect(res.completedVisitsCount).toBe(3);
     expect(res.notDoneVisitsCount).toBe(1);
+  });
+});
+
+describe('hasDayActivity', () => {
+  const baseDay: Day = {
+    id: '2026-10-30_MON1',
+    date: '2026-10-30',
+    roundId: 'MON1',
+    closed: false,
+  };
+
+  const pendingVisits: Visit[] = [
+    {
+      id: 'v1',
+      name: 'Shop 1',
+      order: 1,
+      group: 'G1',
+      price: 50,
+      amount: 50,
+      status: 'pending',
+      payment: 'cash',
+      isExtra: false,
+      updatedBy: 'tester',
+      updatedAt: 1,
+    },
+    {
+      id: 'v2',
+      name: 'Shop 2',
+      order: 2,
+      group: 'G1',
+      price: 30,
+      amount: 30,
+      status: 'pending',
+      payment: 'transfer',
+      isExtra: false,
+      updatedBy: 'tester',
+      updatedAt: 1,
+    },
+  ];
+
+  it('returns false for an untouched run opened in Today Run with pending visits', () => {
+    expect(hasDayActivity(baseDay, pendingVisits)).toBe(false);
+  });
+
+  it('returns false for null, undefined, or empty day with no visits', () => {
+    expect(hasDayActivity(null, null)).toBe(false);
+    expect(hasDayActivity(undefined, undefined)).toBe(false);
+    expect(hasDayActivity(baseDay, [])).toBe(false);
+  });
+
+  it('returns true when a visit is completed (status === "done")', () => {
+    const visits: Visit[] = [
+      ...pendingVisits.slice(0, 1),
+      { ...pendingVisits[1], status: 'done' },
+    ];
+    expect(hasDayActivity(baseDay, visits)).toBe(true);
+  });
+
+  it('returns true when a visit is skipped/not done (status === "notDone")', () => {
+    const visits: Visit[] = [
+      { ...pendingVisits[0], status: 'notDone', notDoneReason: 'closed' },
+      pendingVisits[1],
+    ];
+    expect(hasDayActivity(baseDay, visits)).toBe(true);
+  });
+
+  it('returns true when an extra visit was added', () => {
+    const visits: Visit[] = [
+      ...pendingVisits,
+      {
+        id: 'v3',
+        name: 'Extra Shop',
+        order: 3,
+        group: 'G1',
+        price: 40,
+        amount: 40,
+        status: 'pending',
+        payment: 'cash',
+        isExtra: true,
+        updatedBy: 'tester',
+        updatedAt: 1,
+      },
+    ];
+    expect(hasDayActivity(baseDay, visits)).toBe(true);
+  });
+
+  it('returns true when a visit has notes', () => {
+    const visits: Visit[] = [
+      { ...pendingVisits[0], note: 'Client requested back window only' },
+      pendingVisits[1],
+    ];
+    expect(hasDayActivity(baseDay, visits)).toBe(true);
+  });
+
+  it('returns true when visit amount was customized', () => {
+    const visits: Visit[] = [
+      { ...pendingVisits[0], price: 50, amount: 75 },
+      pendingVisits[1],
+    ];
+    expect(hasDayActivity(baseDay, visits)).toBe(true);
+  });
+
+  it('returns true when a visit has payment status updated', () => {
+    const visits: Visit[] = [
+      { ...pendingVisits[0], paid: true },
+      pendingVisits[1],
+    ];
+    expect(hasDayActivity(baseDay, visits)).toBe(true);
+  });
+
+  it('returns true when a visit has email activity', () => {
+    const visits: Visit[] = [
+      { ...pendingVisits[0], emailStatus: 'sent' },
+      pendingVisits[1],
+    ];
+    expect(hasDayActivity(baseDay, visits)).toBe(true);
+  });
+
+  it('returns true when a visit has invoice/receipt docNumber', () => {
+    const visits: Visit[] = [
+      { ...pendingVisits[0], docNumber: 'INV-001' },
+      pendingVisits[1],
+    ];
+    expect(hasDayActivity(baseDay, visits)).toBe(true);
+  });
+
+  it('returns true when day is marked closed', () => {
+    expect(hasDayActivity({ ...baseDay, closed: true }, pendingVisits)).toBe(true);
+  });
+
+  it('returns true when banked amount is recorded', () => {
+    expect(hasDayActivity({ ...baseDay, bankedAmount: 150 }, pendingVisits)).toBe(true);
+  });
+
+  it('returns true when banked note is recorded', () => {
+    expect(hasDayActivity({ ...baseDay, bankedNote: 'Deposited into ATM' }, pendingVisits)).toBe(true);
   });
 });

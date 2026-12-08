@@ -8,6 +8,7 @@ import {
   query,
   where,
   onSnapshot,
+  writeBatch,
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { Business } from '../types';
@@ -76,11 +77,14 @@ export async function saveBusiness(
   const user = getCurrentUserEmail();
 
   const data: Record<string, any> = {
-    ...b,
     updatedAt: now,
     updatedBy: user,
   };
-  delete data.id; // avoid storing id in document body if id is present
+  for (const [key, val] of Object.entries(b)) {
+    if (key !== 'id' && val !== undefined) {
+      data[key] = val;
+    }
+  }
 
   await setDoc(targetDoc, data, { merge: true });
   return targetDoc.id;
@@ -89,4 +93,14 @@ export async function saveBusiness(
 export async function deleteBusiness(id: string): Promise<void> {
   const ref = doc(db, 'businesses', id);
   await deleteDoc(ref);
+
+  // Clean up any associated round entries so no orphaned stops remain on rounds
+  const entriesSnap = await getDocs(
+    query(collection(db, 'roundEntries'), where('businessId', '==', id))
+  );
+  if (!entriesSnap.empty) {
+    const batch = writeBatch(db);
+    entriesSnap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
 }

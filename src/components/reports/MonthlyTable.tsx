@@ -16,6 +16,7 @@ interface MonthlyTableProps {
   totalBank: number;
   grandTotal: number;
   totalContractorShare: number;
+  onDeleteDay?: (dayId: string, dayDate: string, roundId: string) => void;
 }
 
 export const MonthlyTable: React.FC<MonthlyTableProps> = ({
@@ -25,6 +26,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
   totalBank,
   grandTotal,
   totalContractorShare,
+  onDeleteDay,
 }) => {
   const formatCurrency = (val: number) => {
     return `$${val.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -41,7 +43,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
         }}
       >
         <p style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>No runs recorded for this month.</p>
-        <p style={{ fontSize: '0.9rem' }}>Days will appear here once started in Today's Run.</p>
+        <p style={{ fontSize: '0.9rem' }}>Days will appear here once activity is recorded in Today's Run.</p>
       </div>
     );
   }
@@ -74,6 +76,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                 {contractorSharePercent}% Contractor Share
               </th>
               <th style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>Status</th>
+              {onDeleteDay && <th style={{ padding: '0.75rem 0.5rem', textAlign: 'center', width: '40px' }}></th>}
             </tr>
           </thead>
           <tbody>
@@ -171,7 +174,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                         border: `1px solid ${day.closed ? '#c8e6c9' : '#ffe0b2'}`,
                       }}
                     >
-                      {day.closed ? 'Closed' : 'Open'}
+                      {day.closed ? '✓ Finished' : 'Open'}
                     </span>
                     <span
                       style={{
@@ -184,6 +187,26 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                       {completedVisits}/{visits.length} jobs
                     </span>
                   </td>
+                  {onDeleteDay && (
+                    <td style={{ padding: '0.75rem 0.5rem', textAlign: 'center' }}>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteDay(day.id, day.date, day.roundId)}
+                        title={`Delete run for ${day.roundId} on ${day.date}`}
+                        style={{
+                          background: 'transparent',
+                          border: 'none',
+                          color: '#dc2626',
+                          cursor: 'pointer',
+                          fontSize: '1rem',
+                          padding: '0.25rem',
+                          lineHeight: 1,
+                        }}
+                      >
+                        🗑
+                      </button>
+                    </td>
+                  )}
                 </tr>
               );
             })}
@@ -240,6 +263,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                 {formatCurrency(totalContractorShare)}
               </td>
               <td style={{ padding: '0.9rem 1rem' }}></td>
+              {onDeleteDay && <td style={{ padding: '0.9rem 0.5rem' }}></td>}
             </tr>
           </tfoot>
         </table>

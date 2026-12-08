@@ -49,10 +49,7 @@ export const Notes: React.FC = () => {
     setLoading(true);
     setError(null);
     try {
-      // If filter is followUp, we can request followUpOnly
-      const fetchedNotes = await listNotes({
-        followUpOnly: filter === 'followUp' ? true : undefined,
-      });
+      const fetchedNotes = await listNotes();
       setNotes(fetchedNotes);
     } catch (err: any) {
       console.error('Failed to fetch notes:', err);
@@ -64,7 +61,7 @@ export const Notes: React.FC = () => {
 
   useEffect(() => {
     loadNotes();
-  }, [filter]);
+  }, []);
 
   // Handle adding new note
   const handleAddNote = async (e: React.FormEvent) => {

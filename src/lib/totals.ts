@@ -1,4 +1,4 @@
-import { Visit } from '../types';
+import { Day, Visit } from '../types';
 
 export interface BankBreakdown {
   transfer: number;
@@ -200,4 +200,41 @@ export function monthTotals(
     completedVisitsCount: completedCount,
     notDoneVisitsCount: notDoneCount,
   };
+}
+
+/**
+ * Determines whether a day run has any recorded activity.
+ * A run is considered to have activity if:
+ * - At least one visit has been marked done or notDone (status !== 'pending')
+ * - Any extra visit was added to the run (v.isExtra === true)
+ * - Any visit amount was modified from its original price
+ * - Any visit has a note, payment status, email status, or document number
+ * - The day was closed (day.closed === true)
+ * - Banked amount or banked note was recorded
+ */
+export function hasDayActivity(
+  day?: Partial<Day> | null,
+  visits?: Visit[] | null
+): boolean {
+  if (!day && (!visits || visits.length === 0)) return false;
+
+  if (day) {
+    if (day.closed) return true;
+    if (typeof day.bankedAmount === 'number' && day.bankedAmount > 0) return true;
+    if (typeof day.bankedNote === 'string' && day.bankedNote.trim().length > 0) return true;
+  }
+
+  if (visits && visits.length > 0) {
+    for (const v of visits) {
+      if (v.status === 'done' || v.status === 'notDone') return true;
+      if (v.isExtra) return true;
+      if (typeof v.note === 'string' && v.note.trim().length > 0) return true;
+      if (v.paid != null || v.unpaid != null) return true;
+      if (v.emailStatus === 'sent' || v.emailStatus === 'error') return true;
+      if (typeof v.docNumber === 'string' && v.docNumber.trim().length > 0) return true;
+      if (typeof v.amount === 'number' && typeof v.price === 'number' && v.amount !== v.price) return true;
+    }
+  }
+
+  return false;
 }

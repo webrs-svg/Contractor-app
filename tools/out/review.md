@@ -3,16 +3,21 @@
 ## Overview
 
 - **Rounds Extracted**: 11
-- **Total Round Entries**: 251
-- **Total Businesses**: 153
-- **Status Breakdown**: {'active': 139, 'paused': 4, 'removed': 5, 'onRequest': 5}
+- **Total Round Entries**: 227
+- **Total Businesses**: 152
+- **Status Breakdown**: {'active': 132, 'removed': 10, 'paused': 4, 'onRequest': 6}
 
 ## 1. Business Status Classifications
 
 ### Removed Businesses (5)
+- **Ims Windows** (Castle Hill): No longer cleaned / finished
 - **Douglass Hanly Moir** (St Marys): Contract terminated 27.7.26
+- **Hair Trauma (Kylies) Hair Salon** (St Marys): Closed / unknown new name
+- **Howard Storage** (Castle Hill): Finished according to Gary
 - **Forty Winks Marsden Park** (Marsden Park): Closed site
+- **Hungry Jacks North Parramatta** (North Parramatta): Gary handles this job (not contractor run)
 - **St Marys News Agents** (St Marys): Removed from list
+- **Phil Asian Supermarket** (St Marys): Asked not to do it
 - **Sapphire Wood Auburn** (Auburn): Closed site 3/8/26
 - **Optus St Marys** (St Marys): No longer wants window cleaning 3/7/26
 
@@ -23,6 +28,7 @@
 - **Dee's Charcoal Chicken Ropes Crossing** (Ropes Crossing): Temporary closed due to fire / waiting on reopen
 
 ### On-Request Businesses
+- **Cleopatra Fashion** (St Marys): Ask first / could not find site
 - **Custom Design** (Castle Hill): Cleaned on request
 - **Barber Haven** (St Marys): Cleaned on request
 - **Mens Hairdresser** (St Marys): Cleaned on request
@@ -39,6 +45,7 @@
 | MON1 | 9 | Nash BBQ & Fire | Nash Bbq & Fire | Castle Hill |
 | MON1 | 10 | IMS WINDOWS | Ims Windows | Castle Hill |
 | MON1 | 11 | CARPET CALL | Carpet Call | Castle Hill |
+| MON1 | 13 | Xs Exspresso | Xs Espresso Plumpton | Plumpton |
 | MON1 | 14 | POST OFFICE | Post Office Plumpton | Plumpton |
 | MON1 | 15 | Thaitory | ThaiTory Plumpton | Plumpton |
 | MON1 | 16 | Pizza Bakery | Pizza Bakery Plumpton | Plumpton |
@@ -47,6 +54,7 @@
 | MON1 | 22 | ROOTY HILL  IGA | Rooty Hill IGA | Rooty Hill |
 | MON1 | 23 | MELCHRISHEL BAKERY | Melchrishel Bakery | Rooty Hill |
 | MON1 | 26 | NOVA EMPLOYMENT Level 1 / 50 Chapel Street | NOVA Employment St Marys | St Marys |
+| MON1 | 29 | Xs Exspresso | Xs Espresso Minchinbury | Minchinbury |
 | MON1 | 30 | Dee's charcoal chicken | Dee's Charcoal Chicken Minchinbury | Minchinbury |
 | MON1 | 31 | Product of Italy | Product of Italy Minchinbury | Minchinbury |
 | FRI1 | 8 | SPECSAVER | Specsaver | St Marys |
@@ -84,12 +92,7 @@
 | FRI1 | 45 | PRECISION SPECS | Precision Specs | St Marys |
 | FRI1 | 47 | RONNIES PIZZA | Ronnies Pizza | St Marys |
 | FRI1 | 48 | MONFARVILLE POST OFFICE | Monfarville Post Office | St Marys |
-| MON2 | 6 | Sapphire Wood | Sapphire Wood Castle Hill | Castle Hill |
-| MON2 | 7 | SNOOZE FURNITURE | Snooze Furniture | Castle Hill |
-| MON2 | 8 | OZ DESIGN FURNITURE | Oz Design Furniture | Castle Hill |
-| MON2 | 9 | HOWARD STORAGE | Howard Storage | Castle Hill |
-| MON2 | 10 | EARLY SETTLER | Early Settler | Castle Hill |
-| MON2 | 11 | LOUNGE LOVERS | Lounge Lovers | Castle Hill |
+| MON2 | 15 | Xs Exspresso | Xs Espresso Minchinbury | Minchinbury |
 | MON2 | 16 | SOULTE BAKERY | Soulte Bakery | Minchinbury |
 | MON2 | 19 | ADLER SHEET METAL | Adler Sheet Metal | St Marys |
 | MON2 | 21 | Xs Espresso | Xs Espresso Plumpton | Plumpton |
@@ -145,6 +148,7 @@
 | MON3 | 22 | Pizza Bakery | Pizza Bakery Plumpton | Plumpton |
 | MON3 | 24 | INSTANT MEGA CASH | Instant Mega Cash Emerton | Emerton |
 | MON3 | 26 | ROOTY HILL MEDICAL CENTRE | Rooty Hill Medical Centre | Rooty Hill |
+| MON3 | 28 | Xs Exspresso | Xs Espresso Minchinbury | Minchinbury |
 | MON3 | 29 | Dee's charcoal chicken | Dee's Charcoal Chicken Minchinbury | Minchinbury |
 | MON3 | 30 | Product of Italy | Product of Italy Minchinbury | Minchinbury |
 | MON3 | 34 | Forty Winks | Forty Winks Prospect | Prospect |
@@ -179,6 +183,7 @@
 | FRI3 | 42 | SKYES HAIR SALON | Skyes Hair Salon | St Marys |
 | FRI3 | 44 | RONNIES PIZZA | Ronnies Pizza | St Marys |
 | MON4 | 7 | SOULTE BAKERY | Soulte Bakery | Minchinbury |
+| MON4 | 8 | Xs Exspresso | Xs Espresso Minchinbury | Minchinbury |
 | MON4 | 9 | Dee's charcoal chicken | Dee's Charcoal Chicken Minchinbury | Minchinbury |
 | MON4 | 10 | Reni's | Reni'S | Minchinbury |
 | MON4 | 11 | Product of Italy | Product of Italy Minchinbury | Minchinbury |
@@ -224,6 +229,7 @@
 | MON5 | 6 | ThaiTory | ThaiTory Plumpton | Plumpton |
 | MON5 | 8 | INSTANT MEGA CASH | Instant Mega Cash Emerton | Emerton |
 | MON5 | 9 | BROASTERS CHICKEN | Broasters Chicken Emerton | Emerton |
+| MON5 | 11 | Xs Exspresso | Xs Espresso Minchinbury | Minchinbury |
 | MON5 | 12 | Dee's charcoal chicken | Dee's Charcoal Chicken Minchinbury | Minchinbury |
 | FRI5 | 8 | CENTURY 21 REAL ESTATE | Century 21 Real Estate | St Marys |
 | FRI5 | 9 | MORTGAGE CHOICE | Mortgage Choice | St Marys |
@@ -255,6 +261,7 @@
 | Nash Bbq & Fire | Castle Hill | MON1 | $80.00 | $35.00 | Round price adopted (round sheet wins) |
 | Ims Windows | Castle Hill | MON1 | $25.00 | $40.00 | Round price adopted (round sheet wins) |
 | Carpet Call | Castle Hill | MON1 | $30.00 | $60.00 | Round price adopted (round sheet wins) |
+| Xs Espresso Plumpton | Plumpton | MON1 | $35.00 | $15.00 | Round price adopted (round sheet wins) |
 | Post Office Plumpton | Plumpton | MON1 | $25.00 | $30.00 | Round price adopted (round sheet wins) |
 | ThaiTory Plumpton | Plumpton | MON1 | $30.00 | $35.00 | Round price adopted (round sheet wins) |
 | Plumpton Dental | Plumpton | MON1 | $15.00 | $40.00 | Round price adopted (round sheet wins) |
@@ -264,6 +271,7 @@
 | Melchrishel Bakery | Rooty Hill | MON1 | $20.00 | $45.00 | Round price adopted (round sheet wins) |
 | NOVA Employment St Marys | St Marys | MON1 | $75.00 | $30.00 | Round price adopted (round sheet wins) |
 | Revolution Gym | St Marys | MON1 | $35.00 | $10.00 | Round price adopted (round sheet wins) |
+| Xs Espresso Minchinbury | Minchinbury | MON1 | $65.00 | $30.00 | Round price adopted (round sheet wins) |
 | Dee's Charcoal Chicken Minchinbury | Minchinbury | MON1 | $30.00 | $35.00 | Round price adopted (round sheet wins) |
 | Modo Handbags | St Marys | FRI1 | $5.00 | $10.00 | Round price adopted (round sheet wins) |
 | Fresh Nails | St Marys | FRI1 | $10.00 | $35.00 | Round price adopted (round sheet wins) |
@@ -294,13 +302,8 @@
 | Phone Centre | St Marys | FRI1 | $15.00 | $10.00 | Round price adopted (round sheet wins) |
 | Precision Specs | St Marys | FRI1 | $10.00 | $20.00 | Round price adopted (round sheet wins) |
 | Ronnies Pizza | St Marys | FRI1 | $15.00 | $25.00 | Round price adopted (round sheet wins) |
-| Sapphire Wood Castle Hill | Castle Hill | MON2 | $30.00 | $45.00 | Round price adopted (round sheet wins) |
-| Snooze Furniture | Castle Hill | MON2 | $45.00 | $20.00 | Round price adopted (round sheet wins) |
-| Oz Design Furniture | Castle Hill | MON2 | $35.00 | $30.00 | Round price adopted (round sheet wins) |
-| Howard Storage | Castle Hill | MON2 | $30.00 | $25.00 | Round price adopted (round sheet wins) |
-| Early Settler | Castle Hill | MON2 | $35.00 | $30.00 | Round price adopted (round sheet wins) |
-| Lounge Lovers | Castle Hill | MON2 | $40.00 | $20.00 | Round price adopted (round sheet wins) |
 | Coco Beautibar | Minchinbury | MON2 | $35.00 | $90.00 | Round price adopted (round sheet wins) |
+| Xs Espresso Minchinbury | Minchinbury | MON2 | $65.00 | $30.00 | Round price adopted (round sheet wins) |
 | Soulte Bakery | Minchinbury | MON2 | $100.00 | $70.00 | Round price adopted (round sheet wins) |
 | Adler Sheet Metal | St Marys | MON2 | $35.00 | $5.00 | Round price adopted (round sheet wins) |
 | Xs Espresso Plumpton | Plumpton | MON2 | $35.00 | $15.00 | Round price adopted (round sheet wins) |
@@ -350,6 +353,7 @@
 | ThaiTory Plumpton | Plumpton | MON3 | $30.00 | $35.00 | Round price adopted (round sheet wins) |
 | Instant Mega Cash Emerton | Emerton | MON3 | $10.00 | $20.00 | Round price adopted (round sheet wins) |
 | Rooty Hill Medical Centre | Rooty Hill | MON3 | $55.00 | $30.00 | Round price adopted (round sheet wins) |
+| Xs Espresso Minchinbury | Minchinbury | MON3 | $65.00 | $30.00 | Round price adopted (round sheet wins) |
 | Dee's Charcoal Chicken Minchinbury | Minchinbury | MON3 | $30.00 | $35.00 | Round price adopted (round sheet wins) |
 | Nick Scali Store | Prospect | MON3 | $60.00 | $35.00 | Round price adopted (round sheet wins) |
 | Plush | Prospect | MON3 | $35.00 | $30.00 | Round price adopted (round sheet wins) |
@@ -379,6 +383,7 @@
 | Instant Mega Cash St Marys | St Marys | FRI3 | $15.00 | $12.00 | Round price adopted (round sheet wins) |
 | Ronnies Pizza | St Marys | FRI3 | $15.00 | $25.00 | Round price adopted (round sheet wins) |
 | Soulte Bakery | Minchinbury | MON4 | $100.00 | $70.00 | Round price adopted (round sheet wins) |
+| Xs Espresso Minchinbury | Minchinbury | MON4 | $65.00 | $30.00 | Round price adopted (round sheet wins) |
 | Dee's Charcoal Chicken Minchinbury | Minchinbury | MON4 | $30.00 | $35.00 | Round price adopted (round sheet wins) |
 | Forty Winks Marsden Park | Marsden Park | MON4 | $150.00 | $35.00 | Round price adopted (round sheet wins) |
 | Xs Espresso Plumpton | Plumpton | MON4 | $35.00 | $15.00 | Round price adopted (round sheet wins) |
@@ -415,6 +420,7 @@
 | Xs Espresso Plumpton | Plumpton | MON5 | $35.00 | $15.00 | Round price adopted (round sheet wins) |
 | ThaiTory Plumpton | Plumpton | MON5 | $30.00 | $35.00 | Round price adopted (round sheet wins) |
 | Instant Mega Cash Emerton | Emerton | MON5 | $10.00 | $20.00 | Round price adopted (round sheet wins) |
+| Xs Espresso Minchinbury | Minchinbury | MON5 | $65.00 | $30.00 | Round price adopted (round sheet wins) |
 | Dee's Charcoal Chicken Minchinbury | Minchinbury | MON5 | $30.00 | $35.00 | Round price adopted (round sheet wins) |
 | Century 21 Real Estate | St Marys | FRI5 | $30.00 | $10.00 | Round price adopted (round sheet wins) |
 | Smtc (Town Centre) | St Marys | FRI5 | $25.00 | $10.00 | Round price adopted (round sheet wins) |
@@ -431,10 +437,26 @@
 
 ## 4. Other Discrepancies and Observations
 
+- Removed business omitted from round MON1: Ims Windows (Castle Hill)
+- Removed business omitted from round FRI1: Douglass Hanly Moir (St Marys)
+- Spurious/inactive entry omitted from round FRI2: Zahra's Pizza (St Marys)
+- Spurious/inactive entry omitted from round FRI2: Revolution Gym (St Marys)
+- Removed business omitted from round FRI2: Hair Trauma (Kylies) Hair Salon (St Marys)
+- Removed business omitted from round MON3: Howard Storage (Castle Hill)
+- Removed business omitted from round MON3: Ims Windows (Castle Hill)
+- Spurious/inactive entry omitted from round MON3: Product of Italy Minchinbury (Minchinbury)
+- Spurious/inactive entry omitted from round FRI3: Essential Locksmiths (St Marys)
+- Removed business omitted from round FRI3: Douglass Hanly Moir (St Marys)
+- Removed business omitted from round MON4: Forty Winks Marsden Park (Marsden Park)
+- Removed business omitted from round MON4: Hungry Jacks North Parramatta (North Parramatta)
+- Spurious/inactive entry omitted from round MON4: Adler Sheet Metal (St Marys)
+- Spurious/inactive entry omitted from round FRI4: Zahra's Pizza (St Marys)
+- Removed business omitted from round FRI4: St Marys News Agents (St Marys)
+- Removed business omitted from round FRI4: Phil Asian Supermarket (St Marys)
+- Removed business omitted from round MONTHLY1: Sapphire Wood Auburn (Auburn)
 - Business present in reference sheet but not assigned to regular round: Hills Palace Chinese Kitchen (Box Hill)
 - Business present in reference sheet but not assigned to regular round: Custom Design (Castle Hill)
 - Business present in reference sheet but not assigned to regular round: Gloria Jeans (Castle Hill)
-- Business present in reference sheet but not assigned to regular round: Xs Espresso Minchinbury (Minchinbury)
 - Business present in reference sheet but not assigned to regular round: Reni'S Bar & Grill (Minchinbury)
 - Business present in reference sheet but not assigned to regular round: Decor Rugs (Prospect)
 - Business present in reference sheet but not assigned to regular round: Knebel Kitchens (Prospect)

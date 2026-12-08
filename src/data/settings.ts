@@ -1,19 +1,36 @@
 import {
+  collection,
   doc,
   getDoc,
+  getDocs,
   setDoc,
   writeBatch,
 } from 'firebase/firestore';
 import { db } from '../firebase';
-import { Settings } from '../types';
+import { Settings, InvoiceProfile } from '../types';
 import { SeedFile } from '../seed.schema';
 
-const DEFAULT_SETTINGS: Settings = {
-  contractorShare: 0.6,
+export const DEFAULT_INVOICE_PROFILE: InvoiceProfile = {
+  tradingName: "Sutton's Window Cleaning",
+  abn: '',
+  address: '',
+  phone: '',
+  senderEmail: 'sttnwndwcleaning@gmail.com',
+  bankName: '',
+  bsb: '',
+  accountNumber: '',
+  accountName: '',
+  paymentTermsDays: 14,
+};
+
+export const DEFAULT_SETTINGS: Settings = {
+  contractorShare: 0.7,
   allowedEmails: [
     'suttonswindowcleaning@gmail.com',
+    'sttnwndwcleaning@gmail.com',
     'webertyrodrigues@outlook.com',
   ],
+  invoiceProfile: DEFAULT_INVOICE_PROFILE,
 };
 
 export async function getSettings(): Promise<Settings> {
@@ -26,6 +43,9 @@ export async function getSettings(): Promise<Settings> {
   return {
     contractorShare: data.contractorShare ?? DEFAULT_SETTINGS.contractorShare,
     allowedEmails: data.allowedEmails ?? DEFAULT_SETTINGS.allowedEmails,
+    invoiceProfile: data.invoiceProfile
+      ? { ...DEFAULT_INVOICE_PROFILE, ...data.invoiceProfile }
+      : DEFAULT_INVOICE_PROFILE,
   };
 }
 
@@ -43,7 +63,10 @@ export async function importSeed(
   // 1. Settings
   if (seed.settings) {
     onProgress?.('Importing settings...');
-    await saveSettings(seed.settings);
+    await saveSettings({
+      contractorShare: typeof seed.settings.contractorShare === 'number' ? seed.settings.contractorShare : 0.7,
+      allowedEmails: seed.settings.allowedEmails || DEFAULT_SETTINGS.allowedEmails,
+    });
   }
 
   // 2. Rounds
@@ -95,6 +118,7 @@ export async function importSeed(
       if (b.accountCycle !== undefined) data.accountCycle = b.accountCycle;
       if (b.accessInfo !== undefined) data.accessInfo = b.accessInfo;
       if (b.contacts !== undefined) data.contacts = b.contacts;
+      if (b.email !== undefined) data.email = b.email;
       if (b.permanentNotes !== undefined) data.permanentNotes = b.permanentNotes;
       if (b.statusNote !== undefined) data.statusNote = b.statusNote;
 
@@ -117,6 +141,25 @@ export async function importSeed(
   // 4. Round Entries
   if (seed.roundEntries && seed.roundEntries.length > 0) {
     const total = seed.roundEntries.length;
+    onProgress?.('Clearing previous round entries to prevent duplicates...');
+    const existingSnap = await getDocs(collection(db, 'roundEntries'));
+    if (!existingSnap.empty) {
+      let delBatch = writeBatch(db);
+      let delCount = 0;
+      for (const d of existingSnap.docs) {
+        delBatch.delete(d.ref);
+        delCount++;
+        if (delCount >= BATCH_SIZE) {
+          await delBatch.commit();
+          delBatch = writeBatch(db);
+          delCount = 0;
+        }
+      }
+      if (delCount > 0) {
+        await delBatch.commit();
+      }
+    }
+
     onProgress?.(`Importing ${total} round entries...`);
     let batch = writeBatch(db);
     let count = 0;
@@ -152,6 +195,36 @@ export async function importSeed(
     if (count > 0) {
       await batch.commit();
     }
+  }
+
+  // 5. Clean up visits from unclosed days so active runs reload without duplicates
+  try {
+    onProgress?.('Refreshing day routes...');
+    const daysSnap = await getDocs(collection(db, 'days'));
+    for (const d of daysSnap.docs) {
+      const dayData = d.data();
+      if (!dayData.closed) {
+        const vSnap = await getDocs(collection(db, 'days', d.id, 'visits'));
+        if (!vSnap.empty) {
+          let vBatch = writeBatch(db);
+          let vCount = 0;
+          for (const vDoc of vSnap.docs) {
+            vBatch.delete(vDoc.ref);
+            vCount++;
+            if (vCount >= BATCH_SIZE) {
+              await vBatch.commit();
+              vBatch = writeBatch(db);
+              vCount = 0;
+            }
+          }
+          if (vCount > 0) {
+            await vBatch.commit();
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn('Day refresh notice:', err);
   }
 
   onProgress?.('Seed import completed.');

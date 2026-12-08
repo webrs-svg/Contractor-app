@@ -1,7 +1,8 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { listDaysInMonth, getSettings } from '../data/api';
+import { Link } from 'react-router-dom';
+import { listDaysInMonth, getSettings, deleteDay } from '../data/api';
 import { Day, Visit } from '../types';
-import { dayTotals, round2 } from '../lib/totals';
+import { dayTotals, round2, hasDayActivity } from '../lib/totals';
 import { exportMonthlyToExcel } from '../lib/export';
 import { MonthPicker } from '../components/reports/MonthPicker';
 import { MonthlySummaryCards } from '../components/reports/MonthlySummaryCards';
@@ -19,6 +20,7 @@ export const Monthly: React.FC = () => {
   const [month, setMonth] = useState<string>(defaultMonth);
   const [contractorShare, setContractorShare] = useState<number>(0.7); // defaults to 70%
   const [daysData, setDaysData] = useState<{ day: Day; visits: Visit[] }[]>([]);
+  const [inProgressDays, setInProgressDays] = useState<{ day: Day; visits: Visit[] }[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState<boolean>(false);
@@ -51,7 +53,12 @@ export const Monthly: React.FC = () => {
     listDaysInMonth(month)
       .then((data) => {
         if (isMounted) {
-          setDaysData(data);
+          // Only runs marked as finished (day.closed === true) are included in the Monthly tab & totals
+          const finishedDays = data.filter(({ day, visits }) => day.closed && hasDayActivity(day, visits));
+          // Runs currently in progress that have not been finished yet
+          const pendingDays = data.filter(({ day, visits }) => !day.closed && hasDayActivity(day, visits));
+          setDaysData(finishedDays);
+          setInProgressDays(pendingDays);
           setLoading(false);
         }
       })
@@ -111,6 +118,26 @@ export const Monthly: React.FC = () => {
       alert(`Export failed: ${err?.message || 'Unknown error'}`);
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleDeleteDay = async (dayId: string, dayDate: string, roundId: string) => {
+    const confirmPrompt = `Are you sure you want to delete the run for ${roundId} on ${dayDate}?\n\nThis will permanently remove this day run and all its visits from the database.`;
+    if (!window.confirm(confirmPrompt)) return;
+
+    try {
+      setLoading(true);
+      await deleteDay(dayId);
+      const data = await listDaysInMonth(month);
+      const finishedDays = data.filter(({ day, visits }) => day.closed && hasDayActivity(day, visits));
+      const pendingDays = data.filter(({ day, visits }) => !day.closed && hasDayActivity(day, visits));
+      setDaysData(finishedDays);
+      setInProgressDays(pendingDays);
+    } catch (err: any) {
+      console.error('Failed to delete day:', err);
+      alert(`Error deleting day run: ${err?.message || err}`);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -178,6 +205,41 @@ export const Monthly: React.FC = () => {
         </div>
       ) : (
         <>
+          {/* Informational banner for runs in progress */}
+          {inProgressDays.length > 0 && (
+            <div
+              className="card"
+              style={{
+                backgroundColor: '#eff6ff',
+                borderColor: '#bfdbfe',
+                color: '#1e40af',
+                marginBottom: '1.25rem',
+                fontSize: '0.92rem',
+                padding: '0.85rem 1rem',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '1.1rem' }}>ℹ️</span>
+                <span>
+                  <strong>{inProgressDays.length} run{inProgressDays.length > 1 ? 's' : ''} currently in progress</strong>:{' '}
+                  {inProgressDays.map((d, idx) => (
+                    <span key={d.day.id}>
+                      {idx > 0 && ', '}
+                      <Link
+                        to={`/day/${d.day.id}`}
+                        style={{ color: '#1d4ed8', fontWeight: 600, textDecoration: 'underline' }}
+                        title="View run summary"
+                      >
+                        {d.day.date} ({d.day.roundId})
+                      </Link>
+                    </span>
+                  ))}
+                  . Click <strong>"Run finished"</strong> when your day is complete to add {inProgressDays.length > 1 ? 'them' : 'it'} to the monthly totals.
+                </span>
+              </div>
+            </div>
+          )}
+
           {/* Summary Cards */}
           <MonthlySummaryCards
             totalCash={totalCash}
@@ -211,6 +273,7 @@ export const Monthly: React.FC = () => {
               totalBank={totalBank}
               grandTotal={grandTotal}
               totalContractorShare={totalContractorShare}
+              onDeleteDay={handleDeleteDay}
             />
           </div>
         </>

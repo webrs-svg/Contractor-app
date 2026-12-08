@@ -2,11 +2,23 @@ import React, { useEffect, useState } from 'react';
 import { Business, Round, RoundEntry, RoundId } from '../types';
 import {
   listRounds,
-  watchRoundEntries,
+  listRoundEntries,
+  watchAllRoundEntries,
   watchBusinesses,
   reorderRound,
-  saveRoundEntry,
+  updateBusinessRounds,
+  deleteSingleRoundEntryAndSync,
+  toggleRoundEntryActiveAndSync,
 } from '../data/api';
+import {
+  assignJobKeys,
+  formatFrequencyFromRounds,
+  parseIntervalFrequency,
+  formatIntervalFrequency,
+  getNextDateForRound,
+  selectDueEntries,
+} from '../lib/rounds';
+import { FrequencyRoundSelect } from '../components/run/FrequencyRoundSelect';
 
 const ROUND_IDS: RoundId[] = [
   'MON1',
@@ -25,12 +37,19 @@ const ROUND_IDS: RoundId[] = [
 export const Rounds: React.FC = () => {
   const [selectedRoundId, setSelectedRoundId] = useState<RoundId>('MON1');
   const [rounds, setRounds] = useState<Round[]>([]);
-  const [entries, setEntries] = useState<RoundEntry[]>([]);
+  const [allEntries, setAllEntries] = useState<RoundEntry[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Quick edit modal or state
   const [quickEditingEntry, setQuickEditingEntry] = useState<RoundEntry | null>(null);
+  const [quickEditJobId, setQuickEditJobId] = useState<string | undefined>(undefined);
+  const [quickEditEntryIds, setQuickEditEntryIds] = useState<string[]>([]);
+  const [quickEditSelectedRounds, setQuickEditSelectedRounds] = useState<RoundId[]>([]);
+  const [quickEditCustomInterval, setQuickEditCustomInterval] = useState('');
+  const [quickEditLastDoneDate, setQuickEditLastDoneDate] = useState('');
+  const [quickEditMode, setQuickEditMode] = useState<'fixed' | 'interval'>('fixed');
+  const [loadingBusinessRounds, setLoadingBusinessRounds] = useState(false);
   const [savingQuickEdit, setSavingQuickEdit] = useState(false);
 
   // Add existing business modal state
@@ -39,7 +58,10 @@ export const Rounds: React.FC = () => {
   const [newEntryPrice, setNewEntryPrice] = useState<number>(0);
   const [newEntryGroup, setNewEntryGroup] = useState('');
   const [newEntryJobDesc, setNewEntryJobDesc] = useState('');
-  const [newEntryFrequency, setNewEntryFrequency] = useState('Monthly');
+  const [addSelectedRounds, setAddSelectedRounds] = useState<RoundId[]>(['MON1']);
+  const [addCustomInterval, setAddCustomInterval] = useState('');
+  const [addLastDoneDate, setAddLastDoneDate] = useState('');
+  const [addSchedulingMode, setAddSchedulingMode] = useState<'fixed' | 'interval'>('fixed');
   const [addingBusiness, setAddingBusiness] = useState(false);
 
   // Reorder loading state
@@ -65,15 +87,20 @@ export const Rounds: React.FC = () => {
     };
   }, []);
 
-  // Watch round entries for the selected round
+  // Watch all round entries so rebounding interval jobs can be evaluated for the upcoming round date
   useEffect(() => {
     setLoading(true);
-    const unsubscribe = watchRoundEntries(selectedRoundId, (list) => {
-      setEntries(list);
+    const unsubscribe = watchAllRoundEntries((list) => {
+      setAllEntries(list);
       setLoading(false);
     });
     return () => unsubscribe();
-  }, [selectedRoundId]);
+  }, []);
+
+  const nextRoundDate = React.useMemo(
+    () => getNextDateForRound(selectedRoundId),
+    [selectedRoundId]
+  );
 
   // Map for fast business lookups
   const businessMap = React.useMemo(() => {
@@ -81,6 +108,14 @@ export const Rounds: React.FC = () => {
     businesses.forEach((b) => map.set(b.id, b));
     return map;
   }, [businesses]);
+
+  const entries = React.useMemo(
+    () =>
+      selectDueEntries(allEntries, selectedRoundId, nextRoundDate, true)
+        .filter((e) => businessMap.get(e.businessId)?.status !== 'removed')
+        .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
+    [allEntries, selectedRoundId, nextRoundDate, businessMap]
+  );
 
   // Group entries by group name while maintaining order
   const groupedEntries = React.useMemo(() => {
@@ -134,13 +169,77 @@ export const Rounds: React.FC = () => {
   // Toggle active quickly
   const handleToggleActive = async (entry: RoundEntry) => {
     try {
-      await saveRoundEntry({
-        ...entry,
-        active: !entry.active,
-      });
+      await toggleRoundEntryActiveAndSync(entry, !entry.active);
     } catch (err) {
       console.error('Failed to toggle active:', err);
       alert('Error saving entry.');
+    }
+  };
+
+  // Open quick edit modal and fetch all assigned rounds for THIS logical job
+  const handleOpenQuickEdit = async (entry: RoundEntry) => {
+    setQuickEditingEntry({ ...entry });
+    setQuickEditJobId(entry.jobId);
+    setQuickEditEntryIds([entry.id]);
+    setQuickEditSelectedRounds([entry.roundId]);
+    setQuickEditLastDoneDate(entry.lastDoneDate || '');
+
+    const initInterval = (list: RoundEntry[]) => {
+      for (const item of list) {
+        const parsed = parseIntervalFrequency(item.frequency) ?? parseIntervalFrequency(item.extraInfo);
+        if (parsed) {
+          setQuickEditCustomInterval(
+            formatIntervalFrequency(parsed.value, parsed.unit, parsed.day, parsed.week)
+          );
+          setQuickEditMode('interval');
+          return;
+        }
+      }
+      const fallbackEvery = list.find(
+        (item) => item.frequency && /^every\s+\d+/i.test(item.frequency.trim())
+      );
+      if (fallbackEvery) {
+        setQuickEditCustomInterval(fallbackEvery.frequency.trim());
+        setQuickEditMode('interval');
+      } else {
+        setQuickEditCustomInterval('');
+        setQuickEditMode('fixed');
+      }
+    };
+
+    initInterval([entry]);
+
+    setLoadingBusinessRounds(true);
+    try {
+      const bizEntries = await listRoundEntries(undefined, entry.businessId);
+      if (bizEntries && bizEntries.length > 0) {
+        const jobKeyById = assignJobKeys(bizEntries);
+        const targetJobKey = jobKeyById.get(entry.id);
+        const sameJobEntries = targetJobKey
+          ? bizEntries.filter((e) => jobKeyById.get(e.id) === targetJobKey)
+          : [entry];
+
+        const resolvedJobId =
+          entry.jobId || sameJobEntries.find((e) => e.jobId)?.jobId;
+        setQuickEditJobId(resolvedJobId);
+        setQuickEditEntryIds(sameJobEntries.map((e) => e.id));
+
+        const assignedRounds = Array.from(new Set(sameJobEntries.map((e) => e.roundId)));
+        if (assignedRounds.length > 0) {
+          setQuickEditSelectedRounds(assignedRounds);
+        }
+
+        if (!entry.lastDoneDate) {
+          const foundDate = sameJobEntries.find((e) => e.lastDoneDate)?.lastDoneDate;
+          if (foundDate) setQuickEditLastDoneDate(foundDate);
+        }
+
+        initInterval([entry, ...sameJobEntries]);
+      }
+    } catch (err) {
+      console.error('Failed to load business rounds:', err);
+    } finally {
+      setLoadingBusinessRounds(false);
     }
   };
 
@@ -149,12 +248,38 @@ export const Rounds: React.FC = () => {
     e.preventDefault();
     if (!quickEditingEntry) return;
 
+    if (quickEditSelectedRounds.length === 0) {
+      alert('Please select at least one round/week for this business.');
+      return;
+    }
+    if (quickEditMode === 'interval' && !parseIntervalFrequency(quickEditCustomInterval)) {
+      alert('Please enter a valid interval number (1 or greater).');
+      return;
+    }
+
     try {
       setSavingQuickEdit(true);
-      await saveRoundEntry({
-        ...quickEditingEntry,
-        price: Number(quickEditingEntry.price) || 0,
+      const computedFrequency = quickEditCustomInterval.trim()
+        ? quickEditCustomInterval.trim()
+        : formatFrequencyFromRounds(quickEditSelectedRounds);
+
+      await updateBusinessRounds({
+        businessId: quickEditingEntry.businessId,
+        jobId: quickEditJobId,
+        existingEntryIds: quickEditEntryIds,
+        targetRoundIds: quickEditSelectedRounds,
+        entryTemplate: {
+          price: Number(quickEditingEntry.price) || 0,
+          group: (quickEditingEntry.group || '').trim(),
+          jobDescription: (quickEditingEntry.jobDescription || '').trim(),
+          extraInfo: quickEditingEntry.extraInfo || '',
+          irregular: !!quickEditingEntry.irregular,
+          active: quickEditingEntry.active !== false,
+          lastDoneDate: quickEditLastDoneDate,
+        },
+        frequencyDisplay: computedFrequency,
       });
+
       setQuickEditingEntry(null);
     } catch (err) {
       console.error('Failed to quick edit entry:', err);
@@ -164,27 +289,72 @@ export const Rounds: React.FC = () => {
     }
   };
 
-  // Add existing business to current round
+  // Delete round entry
+  const handleDeleteEntry = async (entry: RoundEntry) => {
+    const biz = businessMap.get(entry.businessId);
+    const name = biz ? biz.name : 'Unknown Business';
+    if (!window.confirm(`Are you sure you want to remove "${name}" from this round?`)) {
+      return;
+    }
+    try {
+      await deleteSingleRoundEntryAndSync(entry);
+      if (quickEditingEntry?.id === entry.id) {
+        setQuickEditingEntry(null);
+      }
+    } catch (err) {
+      console.error('Failed to delete round entry:', err);
+      alert('Error removing stop from round.');
+    }
+  };
+
+  const openAddBusinessModal = () => {
+    setSelectedBusinessId('');
+    setNewEntryPrice(0);
+    setNewEntryGroup('');
+    setNewEntryJobDesc('');
+    setAddSelectedRounds([selectedRoundId]);
+    setAddCustomInterval('');
+    setAddLastDoneDate('');
+    setAddSchedulingMode('fixed');
+    setShowAddBusinessModal(true);
+  };
+
+  // Add existing business job to selected round(s)
   const handleAddBusinessToRound = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedBusinessId) {
       alert('Please select a business.');
       return;
     }
+    if (addSelectedRounds.length === 0) {
+      alert('Please select at least one round/week for this job.');
+      return;
+    }
+    if (addSchedulingMode === 'interval' && !parseIntervalFrequency(addCustomInterval)) {
+      alert('Please enter a valid interval number (1 or greater).');
+      return;
+    }
 
     try {
       setAddingBusiness(true);
-      const newOrder = entries.length;
-      await saveRoundEntry({
+      const computedFrequency = addCustomInterval.trim()
+        ? addCustomInterval.trim()
+        : formatFrequencyFromRounds(addSelectedRounds);
+
+      await updateBusinessRounds({
         businessId: selectedBusinessId,
-        roundId: selectedRoundId,
-        order: newOrder,
-        price: Number(newEntryPrice) || 0,
-        group: newEntryGroup.trim(),
-        jobDescription: newEntryJobDesc.trim(),
-        frequency: newEntryFrequency.trim() || 'Monthly',
-        irregular: false,
-        active: true,
+        isNewJob: true,
+        targetRoundIds: addSelectedRounds,
+        entryTemplate: {
+          price: Number(newEntryPrice) || 0,
+          group: newEntryGroup.trim(),
+          jobDescription: newEntryJobDesc.trim(),
+          extraInfo: '',
+          irregular: false,
+          active: true,
+          lastDoneDate: addLastDoneDate,
+        },
+        frequencyDisplay: computedFrequency,
       });
 
       setShowAddBusinessModal(false);
@@ -192,7 +362,10 @@ export const Rounds: React.FC = () => {
       setNewEntryPrice(0);
       setNewEntryGroup('');
       setNewEntryJobDesc('');
-      setNewEntryFrequency('Monthly');
+      setAddSelectedRounds([selectedRoundId]);
+      setAddCustomInterval('');
+      setAddLastDoneDate('');
+      setAddSchedulingMode('fixed');
     } catch (err) {
       console.error('Failed to add business to round:', err);
       alert('Error adding business to round.');
@@ -225,7 +398,7 @@ export const Rounds: React.FC = () => {
           type="button"
           className="btn"
           style={{ minHeight: '44px', padding: '0.6rem 1.2rem', gap: '0.4rem' }}
-          onClick={() => setShowAddBusinessModal(true)}
+          onClick={openAddBusinessModal}
         >
           <span>+</span> Add Business to Round
         </button>
@@ -434,6 +607,21 @@ export const Rounds: React.FC = () => {
                           <span style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text)' }}>
                             {biz ? biz.name : 'Unknown Business'}
                           </span>
+                          {biz?.status === 'paused' && (
+                            <span
+                              style={{
+                                fontSize: '0.72rem',
+                                fontWeight: 600,
+                                padding: '0.1rem 0.45rem',
+                                borderRadius: '999px',
+                                backgroundColor: '#fff3e0',
+                                color: '#e65100',
+                                border: '1px solid #ffe0b2',
+                              }}
+                            >
+                              Paused
+                            </span>
+                          )}
                           {biz?.suburb && (
                             <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                               ({biz.suburb})
@@ -454,9 +642,26 @@ export const Rounds: React.FC = () => {
                           <span>
                             <strong>Job:</strong> {entry.jobDescription || 'Standard'}
                           </span>
-                          <span>
-                            <strong>Freq:</strong> {entry.frequency || 'Monthly'}
-                          </span>
+                          {parseIntervalFrequency(entry.frequency) ?? parseIntervalFrequency(entry.extraInfo) ? (
+                            <span
+                              style={{
+                                color: '#047857',
+                                backgroundColor: '#dcfce7',
+                                border: '1px solid #86efac',
+                                padding: '0.1rem 0.4rem',
+                                borderRadius: '4px',
+                                fontSize: '0.75rem',
+                                fontWeight: 600,
+                              }}
+                              title={`Continuous Rebounding: Cleaned every ${(parseIntervalFrequency(entry.frequency) ?? parseIntervalFrequency(entry.extraInfo))?.value} ${(parseIntervalFrequency(entry.frequency) ?? parseIntervalFrequency(entry.extraInfo))?.unit}${entry.lastDoneDate ? ` (Last done: ${entry.lastDoneDate})` : ''}`}
+                            >
+                              ⏱ Rebounding ({parseIntervalFrequency(entry.frequency) ? entry.frequency : entry.extraInfo}){entry.lastDoneDate ? ` • Last: ${entry.lastDoneDate}` : ''}
+                            </span>
+                          ) : (
+                            <span>
+                              <strong>Freq:</strong> {entry.frequency || 'Monthly'}
+                            </span>
+                          )}
                           {entry.irregular && (
                             <span
                               style={{
@@ -522,10 +727,30 @@ export const Rounds: React.FC = () => {
                             padding: '0.3rem 0.6rem',
                             fontSize: '0.8rem',
                           }}
-                          onClick={() => setQuickEditingEntry({ ...entry })}
+                          onClick={() => handleOpenQuickEdit(entry)}
                         >
                           Quick Edit
                         </button>
+
+                        {!biz && (
+                          <button
+                            type="button"
+                            style={{
+                              minHeight: '36px',
+                              padding: '0.3rem 0.6rem',
+                              fontSize: '0.8rem',
+                              backgroundColor: '#fee2e2',
+                              color: '#b91c1c',
+                              border: '1px solid #f87171',
+                              borderRadius: '4px',
+                              cursor: 'pointer',
+                              fontWeight: 600,
+                            }}
+                            onClick={() => handleDeleteEntry(entry)}
+                          >
+                            Remove Stop
+                          </button>
+                        )}
                       </div>
                     </div>
                   );
@@ -653,27 +878,26 @@ export const Rounds: React.FC = () => {
 
                 <div>
                   <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                    Frequency
+                    Frequency / Scheduled Runs *
                   </label>
-                  <input
-                    type="text"
-                    value={quickEditingEntry.frequency || ''}
-                    onChange={(e) =>
-                      setQuickEditingEntry({
-                        ...quickEditingEntry,
-                        frequency: e.target.value,
-                      })
-                    }
-                    placeholder="e.g. 4 Weekly"
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border)',
-                      fontSize: '0.95rem',
-                      minHeight: '44px',
-                    }}
-                  />
+                  {loadingBusinessRounds ? (
+                    <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '0.5rem 0' }}>
+                      Loading schedule...
+                    </div>
+                  ) : (
+                    <FrequencyRoundSelect
+                      key={quickEditingEntry.id}
+                      selectedRounds={quickEditSelectedRounds}
+                      onChange={setQuickEditSelectedRounds}
+                      disabled={savingQuickEdit}
+                      currentRoundId={selectedRoundId}
+                      customInterval={quickEditCustomInterval}
+                      onCustomIntervalChange={setQuickEditCustomInterval}
+                      lastDoneDate={quickEditLastDoneDate}
+                      onLastDoneDateChange={setQuickEditLastDoneDate}
+                      onModeChange={setQuickEditMode}
+                    />
+                  )}
                 </div>
 
                 <div style={{ display: 'flex', gap: '1.5rem', marginTop: '0.25rem' }}>
@@ -706,7 +930,25 @@ export const Rounds: React.FC = () => {
                   </label>
                 </div>
 
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: '0.75rem', marginTop: '1rem' }}>
+                  <button
+                    type="button"
+                    style={{
+                      minHeight: '44px',
+                      padding: '0.6rem 1rem',
+                      background: 'transparent',
+                      color: '#dc2626',
+                      border: '1px solid #dc2626',
+                      borderRadius: '6px',
+                      cursor: 'pointer',
+                      marginRight: 'auto',
+                      fontWeight: 600,
+                    }}
+                    onClick={() => quickEditingEntry && handleDeleteEntry(quickEditingEntry)}
+                    disabled={savingQuickEdit}
+                  >
+                    Remove from Round
+                  </button>
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -774,7 +1016,18 @@ export const Rounds: React.FC = () => {
                   <select
                     required
                     value={selectedBusinessId}
-                    onChange={(e) => setSelectedBusinessId(e.target.value)}
+                    onChange={(e) => {
+                      const bizId = e.target.value;
+                      setSelectedBusinessId(bizId);
+                      if (bizId && !newEntryGroup.trim()) {
+                        const existingGroup = allEntries.find(
+                          (ent) => ent.businessId === bizId && ent.group?.trim()
+                        )?.group;
+                        const fallbackSuburb = businessMap.get(bizId)?.suburb || '';
+                        const prefill = (existingGroup || fallbackSuburb).trim();
+                        if (prefill) setNewEntryGroup(prefill);
+                      }
+                    }}
                     style={{
                       width: '100%',
                       padding: '0.6rem 0.8rem',
@@ -821,13 +1074,13 @@ export const Rounds: React.FC = () => {
 
                   <div>
                     <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                      Frequency
+                      Group / Street Section
                     </label>
                     <input
                       type="text"
-                      value={newEntryFrequency}
-                      onChange={(e) => setNewEntryFrequency(e.target.value)}
-                      placeholder="e.g. Monthly, 4 Weekly"
+                      value={newEntryGroup}
+                      onChange={(e) => setNewEntryGroup(e.target.value)}
+                      placeholder="e.g. Bridge Rd - North Side"
                       style={{
                         width: '100%',
                         padding: '0.6rem 0.8rem',
@@ -842,13 +1095,13 @@ export const Rounds: React.FC = () => {
 
                 <div>
                   <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                    Group / Street Section
+                    Job Description
                   </label>
                   <input
                     type="text"
-                    value={newEntryGroup}
-                    onChange={(e) => setNewEntryGroup(e.target.value)}
-                    placeholder="e.g. Bridge Rd - North Side"
+                    value={newEntryJobDesc}
+                    onChange={(e) => setNewEntryJobDesc(e.target.value)}
+                    placeholder="e.g. Outside/door, Office partitions in/out"
                     style={{
                       width: '100%',
                       padding: '0.6rem 0.8rem',
@@ -862,21 +1115,19 @@ export const Rounds: React.FC = () => {
 
                 <div>
                   <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.25rem' }}>
-                    Job Description
+                    Frequency / Scheduled Runs *
                   </label>
-                  <input
-                    type="text"
-                    value={newEntryJobDesc}
-                    onChange={(e) => setNewEntryJobDesc(e.target.value)}
-                    placeholder="e.g. Outside only"
-                    style={{
-                      width: '100%',
-                      padding: '0.6rem 0.8rem',
-                      borderRadius: '6px',
-                      border: '1px solid var(--border)',
-                      fontSize: '0.95rem',
-                      minHeight: '44px',
-                    }}
+                  <FrequencyRoundSelect
+                    key={`add_${selectedRoundId}_${showAddBusinessModal}`}
+                    selectedRounds={addSelectedRounds}
+                    onChange={setAddSelectedRounds}
+                    disabled={addingBusiness}
+                    currentRoundId={selectedRoundId}
+                    customInterval={addCustomInterval}
+                    onCustomIntervalChange={setAddCustomInterval}
+                    lastDoneDate={addLastDoneDate}
+                    onLastDoneDateChange={setAddLastDoneDate}
+                    onModeChange={setAddSchedulingMode}
                   />
                 </div>
 
