@@ -8,6 +8,7 @@ interface VisitRowProps {
   frequency?: string;
   jobDescription?: string;
   sendingEmail?: boolean;
+  toggling?: boolean;
   onToggleDone: (visit: Visit) => void;
   onOpenDetail: (visit: Visit) => void;
   onRetryEmail?: (visit: Visit) => void;
@@ -29,6 +30,7 @@ export const VisitRow: React.FC<VisitRowProps> = ({
   frequency,
   jobDescription,
   sendingEmail,
+  toggling,
   onToggleDone,
   onOpenDetail,
   onRetryEmail,
@@ -48,6 +50,7 @@ export const VisitRow: React.FC<VisitRowProps> = ({
 
   const handleTickClick = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (toggling) return;
     onToggleDone(visit);
   };
 
@@ -204,6 +207,9 @@ export const VisitRow: React.FC<VisitRowProps> = ({
         type="button"
         className={`run-tick-btn ${isDone ? 'active' : ''} ${isNotDone ? 'not-done' : ''}`}
         onClick={handleTickClick}
+        disabled={toggling}
+        aria-busy={toggling}
+        style={toggling ? { opacity: 0.6, cursor: 'wait' } : undefined}
         aria-label={isDone ? 'Mark as not done' : 'Mark as done'}
         title={isDone ? 'Completed (Tap to undo)' : 'Tap to mark completed'}
       >

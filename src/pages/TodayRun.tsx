@@ -33,7 +33,7 @@ import {
   sortVisitsByRoundOrder,
   suggestRounds,
 } from '../lib/rounds';
-import { dayTotals } from '../lib/totals';
+import { buildQuickDonePatch, dayTotals } from '../lib/totals';
 import {
   DEFAULT_LEGACY_CONTRACTOR_EMAIL,
   defaultNameFromEmail,
@@ -162,6 +162,16 @@ export const TodayRun: React.FC = () => {
   const [showExtraModal, setShowExtraModal] = useState<boolean>(false);
   const [showOnRequestModal, setShowOnRequestModal] = useState<boolean>(false);
   const [sendingEmailIds, setSendingEmailIds] = useState<Set<string>>(new Set());
+  const [togglingVisitIds, setTogglingVisitIds] = useState<Set<string>>(new Set());
+  const lastToggleAtRef = useRef<Map<string, number>>(new Map());
+  const toggleTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
+
+  useEffect(() => {
+    return () => {
+      toggleTimersRef.current.forEach((timer) => clearTimeout(timer));
+      toggleTimersRef.current.clear();
+    };
+  }, []);
 
   const contractorOptions = useMemo(() => {
     if (!isAdmin) return [];
@@ -810,32 +820,57 @@ export const TodayRun: React.FC = () => {
 
   const handleToggleDone = async (visit: Visit) => {
     if (!dayId) return;
+    const now = Date.now();
+    const lastTap = lastToggleAtRef.current.get(visit.id) || 0;
+    if (now - lastTap < 600) return;
+    lastToggleAtRef.current.set(visit.id, now);
+
+    const existingTimer = toggleTimersRef.current.get(visit.id);
+    if (existingTimer) clearTimeout(existingTimer);
+    setTogglingVisitIds((prev) => {
+      const next = new Set(prev);
+      next.add(visit.id);
+      return next;
+    });
+    const timer = setTimeout(() => {
+      toggleTimersRef.current.delete(visit.id);
+      setTogglingVisitIds((prev) => {
+        if (!prev.has(visit.id)) return prev;
+        const next = new Set(prev);
+        next.delete(visit.id);
+        return next;
+      });
+    }, 500);
+    toggleTimersRef.current.set(visit.id, timer);
+
+    const resolvedEntry = resolveEntryForVisit(visit);
+    const syncOptions = {
+      existingVisit: visit,
+      dayDate: date,
+      currentLastDoneDate: resolvedEntry?.lastDoneDate ?? '',
+      backgroundSync: true,
+      onBackgroundError: (err: unknown) => {
+        console.error('Background toggle sync error:', err);
+      },
+    };
+
     try {
       if (visit.status === 'done') {
-        await updateVisit(dayId, visit.id, {
-          status: 'pending',
-        });
+        await updateVisit(
+          dayId,
+          visit.id,
+          {
+            status: 'pending',
+          },
+          syncOptions
+        );
       } else {
-        const nextAmount = typeof visit.amount === 'number' ? visit.amount : visit.price;
-        const nextPayment = visit.payment || 'cash';
-        const now = Date.now();
-        await updateVisit(dayId, visit.id, {
-          status: 'done',
-          amount: nextAmount,
-          payment: nextPayment,
-          paid: true,
-          unpaid: false,
-          paidAt: now,
-        });
+        const patch = buildQuickDonePatch(visit, now);
+        await updateVisit(dayId, visit.id, patch, syncOptions);
 
         const updatedVisit: Visit = {
           ...visit,
-          status: 'done',
-          amount: nextAmount,
-          payment: nextPayment,
-          paid: true,
-          unpaid: false,
-          paidAt: now,
+          ...patch,
         };
         handleAutoSendEmail(updatedVisit);
       }
@@ -934,7 +969,16 @@ export const TodayRun: React.FC = () => {
       }
     }
 
-    await updateVisit(dayId, currentVisit.id, visitPatch);
+    const resolvedEntry = resolveEntryForVisit(currentVisit);
+    await updateVisit(dayId, currentVisit.id, visitPatch, {
+      existingVisit: currentVisit,
+      dayDate: date,
+      currentLastDoneDate: resolvedEntry?.lastDoneDate ?? '',
+      backgroundSync: true,
+      onBackgroundError: (err: unknown) => {
+        console.error('Background save detail sync error:', err);
+      },
+    });
 
     if (patch.saveToPermanentNotes && patch.note?.trim() && currentVisit.businessId) {
       const bus = businessMap.get(currentVisit.businessId);
@@ -1367,6 +1411,7 @@ export const TodayRun: React.FC = () => {
                 frequency={getFrequencyForVisit(visit)}
                 jobDescription={getJobDescriptionForVisit(visit)}
                 sendingEmail={sendingEmailIds.has(visit.id)}
+                toggling={togglingVisitIds.has(visit.id)}
                 onToggleDone={handleToggleDone}
                 onOpenDetail={(v) => setEditingVisit(v)}
                 onRetryEmail={(v) => void handleAutoSendEmail(v)}

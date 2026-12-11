@@ -1,4 +1,4 @@
-import { Day, Settings, Visit } from '../types';
+import { Day, PaymentType, Settings, Visit } from '../types';
 import { resolveDayContractorEmail, resolveDayContractorName, resolveDayShare } from './users';
 
 export interface BankBreakdown {
@@ -325,3 +325,28 @@ export function hasDayActivity(
 
   return false;
 }
+
+export interface QuickDonePatch {
+  status: 'done';
+  amount: number;
+  payment: PaymentType;
+  paid: boolean;
+  unpaid: boolean;
+  paidAt: number | undefined;
+}
+
+export function buildQuickDonePatch(visit: Visit, now: number = Date.now()): QuickDonePatch {
+  const nextAmount = typeof visit.amount === 'number' ? visit.amount : visit.price;
+  const nextPayment: PaymentType = visit.payment || 'cash';
+  const isAccount = nextPayment === 'account';
+  const shouldBeUnpaid = (isAccount && visit.paid !== true) || visit.unpaid === true;
+  return {
+    status: 'done',
+    amount: nextAmount,
+    payment: nextPayment,
+    paid: !shouldBeUnpaid,
+    unpaid: shouldBeUnpaid,
+    paidAt: shouldBeUnpaid ? undefined : now,
+  };
+}
+

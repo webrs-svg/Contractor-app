@@ -5,6 +5,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromCache,
   getDocs,
   onSnapshot,
   orderBy,
@@ -562,10 +563,29 @@ export async function findPreviousDoneDateForJob(params: {
   return null;
 }
 
+export interface UpdateVisitOptions {
+  existingVisit?: Pick<
+    Visit,
+    'status' | 'roundEntryId' | 'businessId' | 'jobId' | 'prevLastDoneDate'
+  >;
+  dayDate?: string;
+  currentLastDoneDate?: string;
+  backgroundSync?: boolean;
+  onBackgroundError?: (err: unknown) => void;
+}
+
+function resolveDayDateSync(dayId: string, explicit?: string): string | undefined {
+  if (explicit && /^\d{4}-\d{2}-\d{2}$/.test(explicit)) return explicit;
+  const fromId = dayId.split('_')[0];
+  if (fromId && /^\d{4}-\d{2}-\d{2}$/.test(fromId)) return fromId;
+  return undefined;
+}
+
 export async function updateVisit(
   dayId: string,
   visitId: string,
-  patch: Partial<Visit>
+  patch: Partial<Visit>,
+  options?: UpdateVisitOptions
 ): Promise<void> {
   const visitRef = doc(db, 'days', dayId, 'visits', visitId);
   const now = Date.now();
@@ -604,16 +624,35 @@ export async function updateVisit(
   let targetRoundEntryId = patch.roundEntryId;
 
   if (patch.status !== undefined) {
-    const vSnap = await getDoc(visitRef);
-    if (vSnap.exists()) {
-      prevVisit = vSnap.data() as Visit;
+    if (options?.existingVisit) {
+      prevVisit = options.existingVisit as Visit;
       prevStatus = prevVisit.status;
       targetRoundEntryId = patch.roundEntryId || prevVisit.roundEntryId;
+    } else {
+      try {
+        let vSnap;
+        try {
+          vSnap = await getDocFromCache(visitRef);
+        } catch {
+          vSnap = undefined;
+        }
+        if (!vSnap || !vSnap.exists()) {
+          vSnap = await getDoc(visitRef);
+        }
+        if (vSnap.exists()) {
+          prevVisit = vSnap.data() as Visit;
+          prevStatus = prevVisit.status;
+          targetRoundEntryId = patch.roundEntryId || prevVisit.roundEntryId;
+        }
+      } catch (err) {
+        console.warn('Notice: Could not inspect previous visit state before updateDoc:', err);
+      }
     }
   }
 
   const transitioningToDone = patch.status === 'done';
-  const revertingFromDone = prevStatus === 'done' && Boolean(patch.status) && patch.status !== 'done';
+  const revertingFromDone =
+    prevStatus === 'done' && Boolean(patch.status) && patch.status !== 'done';
 
   if (patch.status === 'done' && prevStatus !== 'done' && patch.doneAt === undefined) {
     cleanPatch.doneAt = now;
@@ -621,63 +660,95 @@ export async function updateVisit(
     cleanPatch.doneAt = deleteField();
   }
 
-  let dayDate: string | undefined;
+  let dayDate = resolveDayDateSync(dayId, options?.dayDate);
   if (patch.status === 'done' && prevStatus !== 'done' && targetRoundEntryId) {
-    try {
-      const [daySnap, entrySnap] = await Promise.all([
-        getDoc(doc(db, 'days', dayId)),
-        getDoc(doc(db, 'roundEntries', targetRoundEntryId)),
-      ]);
-      dayDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
-      if (dayDate && entrySnap.exists() && entrySnap.data().lastDoneDate !== dayDate) {
-        cleanPatch.prevLastDoneDate = (entrySnap.data() as RoundEntry).lastDoneDate || '';
+    if (options?.currentLastDoneDate !== undefined) {
+      if (dayDate && options.currentLastDoneDate !== dayDate) {
+        cleanPatch.prevLastDoneDate = options.currentLastDoneDate;
       }
-    } catch (err) {
-      console.warn('Notice: Could not capture prevLastDoneDate before updateDoc:', err);
+    } else {
+      try {
+        const [daySnap, entrySnap] = await Promise.all([
+          dayDate ? Promise.resolve(null) : getDoc(doc(db, 'days', dayId)),
+          getDoc(doc(db, 'roundEntries', targetRoundEntryId)),
+        ]);
+        if (!dayDate && daySnap && daySnap.exists()) {
+          dayDate = (daySnap.data().date as string) || undefined;
+        }
+        if (dayDate && entrySnap.exists() && entrySnap.data().lastDoneDate !== dayDate) {
+          cleanPatch.prevLastDoneDate = (entrySnap.data() as RoundEntry).lastDoneDate || '';
+        }
+      } catch (err) {
+        console.warn('Notice: Could not capture prevLastDoneDate before updateDoc:', err);
+      }
     }
   } else if (revertingFromDone) {
     cleanPatch.prevLastDoneDate = deleteField();
   }
 
-  await updateDoc(visitRef, cleanPatch);
+  const syncRoundEntryAfterUpdate = async () => {
+    if (transitioningToDone && targetRoundEntryId) {
+      try {
+        let effectiveDate = dayDate;
+        if (!effectiveDate) {
+          const daySnap = await getDoc(doc(db, 'days', dayId));
+          effectiveDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
+        }
+        if (effectiveDate) {
+          await updateJobLastDoneDate(targetRoundEntryId, effectiveDate);
+        }
+      } catch (err) {
+        console.warn('Notice: Could not update lastDoneDate on roundEntry:', err);
+      }
+    } else if (revertingFromDone && targetRoundEntryId) {
+      try {
+        let dDate = dayDate;
+        if (!dDate) {
+          const daySnap = await getDoc(doc(db, 'days', dayId));
+          dDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
+        }
+        let entryExists = true;
+        let entryLastDoneDate: string | undefined;
+        if (options?.currentLastDoneDate !== undefined) {
+          entryLastDoneDate = options.currentLastDoneDate || undefined;
+        } else {
+          const entrySnap = await getDoc(doc(db, 'roundEntries', targetRoundEntryId));
+          entryExists = entrySnap.exists();
+          entryLastDoneDate = entrySnap.exists()
+            ? (entrySnap.data().lastDoneDate as string | undefined)
+            : undefined;
+        }
+        if (entryExists && dDate && entryLastDoneDate === dDate) {
+          const prevDate =
+            prevVisit?.prevLastDoneDate !== undefined
+              ? prevVisit.prevLastDoneDate || null
+              : await findPreviousDoneDateForJob({
+                  businessId: prevVisit?.businessId,
+                  roundEntryId: targetRoundEntryId,
+                  jobId: prevVisit?.jobId,
+                  excludeDayId: dayId,
+                  excludeVisitId: visitId,
+                });
+          await updateJobLastDoneDate(targetRoundEntryId, prevDate);
+        }
+      } catch (err) {
+        console.warn('Notice: Could not revert lastDoneDate on roundEntry:', err);
+      }
+    }
+  };
 
-  if (transitioningToDone && targetRoundEntryId) {
-    try {
-      let effectiveDate = dayDate;
-      if (!effectiveDate) {
-        const daySnap = await getDoc(doc(db, 'days', dayId));
-        effectiveDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
-      }
-      if (effectiveDate) {
-        await updateJobLastDoneDate(targetRoundEntryId, effectiveDate);
-      }
-    } catch (err) {
-      console.warn('Notice: Could not update lastDoneDate on roundEntry:', err);
-    }
-  } else if (revertingFromDone && targetRoundEntryId) {
-    try {
-      const [daySnap, entrySnap] = await Promise.all([
-        getDoc(doc(db, 'days', dayId)),
-        getDoc(doc(db, 'roundEntries', targetRoundEntryId)),
-      ]);
-      const dDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
-      if (entrySnap.exists() && dDate && entrySnap.data().lastDoneDate === dDate) {
-        const prevDate =
-          prevVisit?.prevLastDoneDate !== undefined
-            ? prevVisit.prevLastDoneDate || null
-            : await findPreviousDoneDateForJob({
-                businessId: prevVisit?.businessId,
-                roundEntryId: targetRoundEntryId,
-                jobId: prevVisit?.jobId,
-                excludeDayId: dayId,
-                excludeVisitId: visitId,
-              });
-        await updateJobLastDoneDate(targetRoundEntryId, prevDate);
-      }
-    } catch (err) {
-      console.warn('Notice: Could not revert lastDoneDate on roundEntry:', err);
-    }
+  if (options?.backgroundSync) {
+    void updateDoc(visitRef, cleanPatch)
+      .then(() => syncRoundEntryAfterUpdate())
+      .catch((err) => {
+        console.warn('Background updateVisit sync error:', err);
+        options.onBackgroundError?.(err);
+      });
+    return;
   }
+
+  await updateDoc(visitRef, cleanPatch);
+  await syncRoundEntryAfterUpdate();
 }
 
 export async function addExtraVisit(

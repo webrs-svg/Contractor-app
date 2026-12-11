@@ -51,7 +51,12 @@ export {
   syncOpenDaysForBusinessStatus,
   listBusinessCleanHistory,
 } from './days';
-export type { DayContractorContext, NonCashVisitItem, PendingVisitItem } from './days';
+export type {
+  DayContractorContext,
+  NonCashVisitItem,
+  PendingVisitItem,
+  UpdateVisitOptions,
+} from './days';
 export type { BusinessCleanRecord } from '../types';
 
 export {

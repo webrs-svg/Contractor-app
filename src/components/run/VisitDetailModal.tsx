@@ -70,7 +70,9 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
   const [saveToPermanentNotes, setSaveToPermanentNotes] = useState<boolean>(false);
 
   const isInitiallyUnpaid =
-    visit.unpaid === true || (visit.paid === false && visit.status === 'done');
+    visit.unpaid === true ||
+    visit.paid === false ||
+    (visit.payment === 'account' && visit.paid !== true);
   const [unpaid, setUnpaid] = useState<boolean>(isInitiallyUnpaid);
   const [saving, setSaving] = useState<boolean>(false);
 

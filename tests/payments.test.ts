@@ -19,6 +19,7 @@ vi.mock('firebase/firestore', () => ({
   })),
   doc: vi.fn((...args: unknown[]) => ({ args })),
   getDoc: vi.fn(),
+  getDocFromCache: vi.fn(),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
   setDoc: vi.fn(),
   updateDoc: vi.fn(),
