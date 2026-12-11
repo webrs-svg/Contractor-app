@@ -1,224 +1,309 @@
 import {
   collection,
+  collectionGroup,
+  deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
+  onSnapshot,
+  orderBy,
+  query,
   setDoc,
   updateDoc,
-  query,
   where,
-  orderBy,
-  onSnapshot,
   writeBatch,
-  deleteField,
-  deleteDoc,
-  collectionGroup,
+  DocumentData,
+  QueryDocumentSnapshot,
 } from 'firebase/firestore';
-import { db, auth } from '../firebase';
-import { Day, Visit, RoundId, Business, BusinessStatus, RoundEntry, PaymentType, BusinessCleanRecord } from '../types';
-import { listRoundEntries } from './rounds';
+import { auth, db } from '../firebase';
 import { assignJobKeys, isJobDueOnDate, parseIntervalFrequency, selectDueEntries } from '../lib/rounds';
+import { hasDayActivity } from '../lib/totals';
+import { DEFAULT_LEGACY_CONTRACTOR_EMAIL, emailToIdSlug, normalizeEmail } from '../lib/users';
+import { listRoundEntries } from './rounds';
+import {
+  Business,
+  BusinessCleanRecord,
+  BusinessStatus,
+  Day,
+  PaymentType,
+  RoundEntry,
+  RoundId,
+  Visit,
+} from '../types';
 
 export type Unsubscribe = () => void;
 
-function getCurrentUserEmail(): string {
-  return auth.currentUser?.email || 'system';
+export interface DayContractorContext {
+  email?: string;
+  name?: string;
+  share?: number;
+  legacyContractorEmail?: string;
 }
 
-/** IDs of businesses that must not appear on runs (paused or removed). */
+function getCurrentUserEmail(): string {
+  return normalizeEmail(auth.currentUser?.email) || 'system';
+}
+
 async function getExcludedBusinessIds(): Promise<Set<string>> {
   const snap = await getDocs(collection(db, 'businesses'));
-  const ids = new Set<string>();
+  const excluded = new Set<string>();
   snap.docs.forEach((d) => {
-    const status = (d.data() as { status?: string }).status;
-    if (status === 'paused' || status === 'removed') ids.add(d.id);
+    const status = (d.data() as { status?: BusinessStatus }).status;
+    if (status === 'paused' || status === 'removed') {
+      excluded.add(d.id);
+    }
   });
-  return ids;
+  return excluded;
 }
 
-function buildSingleJobKeyMap(
+function buildUniqueJobKeyByBusiness(
   entries: RoundEntry[],
-  jobKeyById: Map<string, string>
+  jobKeys: Map<string, string>
 ): Map<string, string> {
-  const keysByBiz = new Map<string, Set<string>>();
-  for (const e of entries) {
-    const jk = jobKeyById.get(e.id);
-    if (!jk) continue;
-    const set = keysByBiz.get(e.businessId) || new Set<string>();
-    set.add(jk);
-    keysByBiz.set(e.businessId, set);
+  const perBiz = new Map<string, Set<string>>();
+  for (const entry of entries) {
+    const key = jobKeys.get(entry.id);
+    if (!key) continue;
+    const set = perBiz.get(entry.businessId) || new Set<string>();
+    set.add(key);
+    perBiz.set(entry.businessId, set);
   }
-  const result = new Map<string, string>();
-  for (const [bizId, set] of keysByBiz.entries()) {
-    if (set.size === 1) {
-      result.set(bizId, Array.from(set)[0]);
+  const uniqueMap = new Map<string, string>();
+  for (const [bizId, keys] of perBiz.entries()) {
+    if (keys.size === 1) {
+      uniqueMap.set(bizId, Array.from(keys)[0]);
     }
   }
-  return result;
+  return uniqueMap;
 }
 
 function resolveVisitJobKey(
-  v: Visit,
-  jobKeyById: Map<string, string>,
-  singleJobKeyByBiz: Map<string, string>
+  visit: Pick<Visit, 'roundEntryId' | 'businessId' | 'jobId'>,
+  jobKeys: Map<string, string>,
+  uniqueByBiz: Map<string, string>
 ): string | undefined {
-  if (v.roundEntryId && jobKeyById.has(v.roundEntryId)) {
-    return jobKeyById.get(v.roundEntryId);
+  if (visit.roundEntryId && jobKeys.has(visit.roundEntryId)) {
+    return jobKeys.get(visit.roundEntryId);
   }
-  if (v.businessId && v.jobId?.trim()) {
-    return `${v.businessId}::id::${v.jobId.trim()}`;
+  if (visit.businessId && visit.jobId?.trim()) {
+    return `${visit.businessId}::id::${visit.jobId.trim()}`;
   }
-  if (v.businessId && !v.roundEntryId && !v.jobId?.trim() && singleJobKeyByBiz.has(v.businessId)) {
-    return singleJobKeyByBiz.get(v.businessId);
+  if (visit.businessId && !visit.roundEntryId && !visit.jobId?.trim() && uniqueByBiz.has(visit.businessId)) {
+    return uniqueByBiz.get(visit.businessId);
   }
   return undefined;
 }
 
-export function formatDayId(date: string, roundId: RoundId): string {
+export function buildDayDocId(date: string, roundId: RoundId, contractorEmail?: string): string {
+  if (contractorEmail && contractorEmail.trim()) {
+    return `${date}_${roundId}_${emailToIdSlug(contractorEmail)}`;
+  }
   return `${date}_${roundId}`;
 }
 
-export async function startDay(date: string, roundId: RoundId): Promise<string> {
-  const dayId = formatDayId(date, roundId);
+export async function formatDayId(
+  date: string,
+  roundId: RoundId,
+  contractor?: { email?: string; legacyContractorEmail?: string }
+): Promise<string> {
+  if (!contractor?.email?.trim()) {
+    return buildDayDocId(date, roundId);
+  }
+
+  const normEmail = normalizeEmail(contractor.email);
+  const scopedId = buildDayDocId(date, roundId, normEmail);
+  const scopedSnap = await getDoc(doc(db, 'days', scopedId));
+  if (scopedSnap.exists()) {
+    return scopedId;
+  }
+
+  const legacyId = buildDayDocId(date, roundId);
+  const legacySnap = await getDoc(doc(db, 'days', legacyId));
+  if (legacySnap.exists()) {
+    const legacyData = legacySnap.data() as Partial<Day>;
+    const legacyOwner = normalizeEmail(
+      legacyData.contractorEmail || contractor.legacyContractorEmail || DEFAULT_LEGACY_CONTRACTOR_EMAIL
+    );
+    if (legacyOwner === normEmail) {
+      return legacyId;
+    }
+  }
+
+  return scopedId;
+}
+
+export async function startDay(
+  date: string,
+  roundId: RoundId,
+  contractor?: DayContractorContext
+): Promise<string> {
+  const dayId = await formatDayId(date, roundId, contractor);
   const dayRef = doc(db, 'days', dayId);
   const daySnap = await getDoc(dayRef);
+  const contractorEmail = contractor?.email ? normalizeEmail(contractor.email) : undefined;
 
   if (daySnap.exists()) {
+    const dayData = daySnap.data() as Omit<Day, 'id'>;
     const visitsCol = collection(db, 'days', dayId, 'visits');
-    const visitsSnap = await getDocs(visitsCol);
-    if (!visitsSnap.empty) {
-      const isClosed = Boolean(daySnap.data().closed);
+    const existingVisits = await getDocs(visitsCol);
+    const fromCache = !!existingVisits.metadata?.fromCache;
+
+    if (existingVisits.empty && (dayData.closed || fromCache)) {
+      return dayId;
+    }
+
+    if (!existingVisits.empty) {
+      const isClosed = !!dayData.closed;
+      if (contractor && !isClosed) {
+        const metaPatch: Record<string, unknown> = {};
+        if (!dayData.contractorEmail && contractorEmail) {
+          metaPatch.contractorEmail = contractorEmail;
+        }
+        if (!dayData.contractorName && contractor.name) {
+          metaPatch.contractorName = contractor.name;
+        }
+        const visitsList: Visit[] = existingVisits.docs.map((vDoc) => ({
+          id: vDoc.id,
+          ...(vDoc.data() as Omit<Visit, 'id'>),
+        }));
+        if (
+          !hasDayActivity({ id: dayId, ...dayData }, visitsList) &&
+          dayData.contractorShare !== contractor.share
+        ) {
+          metaPatch.contractorShare = contractor.share;
+        }
+        if (Object.keys(metaPatch).length > 0) {
+          await updateDoc(dayRef, metaPatch);
+        }
+      }
+
       try {
         const allEntries = await listRoundEntries();
         const excludedIds = isClosed ? new Set<string>() : await getExcludedBusinessIds();
-        const jobKeyById = assignJobKeys(allEntries);
-        const singleJobKeyByBiz = buildSingleJobKeyMap(allEntries, jobKeyById);
+        const jobKeys = assignJobKeys(allEntries);
+        const uniqueByBiz = buildUniqueJobKeyByBusiness(allEntries, jobKeys);
 
         const dueEntries = selectDueEntries(allEntries, roundId, date)
           .filter((e) => !excludedIds.has(e.businessId))
           .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
-        const dueByEntryId = new Map<string, { entry: RoundEntry; order: number; jobKey: string }>();
-        const dueByJobKey = new Map<string, { entry: RoundEntry; order: number; jobKey: string }>();
+        const entryMap = new Map<string, { entry: RoundEntry; order: number; jobKey: string }>();
+        const jobKeyMap = new Map<string, { entry: RoundEntry; order: number; jobKey: string }>();
+
         dueEntries.forEach((entry, idx) => {
           const order = entry.order ?? idx;
-          const jk = jobKeyById.get(entry.id) || entry.id;
-          const item = { entry, order, jobKey: jk };
-          dueByEntryId.set(entry.id, item);
-          if (!dueByJobKey.has(jk)) {
-            dueByJobKey.set(jk, item);
+          const jobKey = jobKeys.get(entry.id) || entry.id;
+          const item = { entry, order, jobKey };
+          entryMap.set(entry.id, item);
+          if (!jobKeyMap.has(jobKey)) {
+            jobKeyMap.set(jobKey, item);
           }
         });
 
-        // Identify all logical jobs that have an interval frequency across any round
         const intervalJobKeys = new Set<string>();
         if (!isClosed) {
           for (const e of allEntries) {
             if (parseIntervalFrequency(e.frequency) || parseIntervalFrequency(e.extraInfo)) {
-              const jk = jobKeyById.get(e.id);
-              if (jk) intervalJobKeys.add(jk);
+              const key = jobKeys.get(e.id);
+              if (key) intervalJobKeys.add(key);
             }
           }
         }
 
-        const existingRoundEntryIds = new Set<string>();
-        const existingJobKeys = new Set<string>();
-        for (const vDoc of visitsSnap.docs) {
-          const vData = vDoc.data() as Visit;
-          const vJobKey = resolveVisitJobKey(vData, jobKeyById, singleJobKeyByBiz);
-          const matched = !vData.isExtra
-            ? (vData.roundEntryId ? dueByEntryId.get(vData.roundEntryId) : undefined) ??
-              (vJobKey ? dueByJobKey.get(vJobKey) : undefined)
-            : undefined;
+        const presentEntryIds = new Set<string>();
+        const presentJobKeys = new Set<string>();
 
-          if (!isClosed && vData.status === 'pending' && !vData.isExtra && vData.businessId) {
-            // Drop untouched visits for paused/removed businesses
-            if (excludedIds.has(vData.businessId)) {
+        for (const vDoc of existingVisits.docs) {
+          const v = vDoc.data() as Visit;
+          const resolvedJobKey = resolveVisitJobKey(v, jobKeys, uniqueByBiz);
+          const match = v.isExtra
+            ? undefined
+            : (v.roundEntryId ? entryMap.get(v.roundEntryId) : undefined) ??
+              (resolvedJobKey ? jobKeyMap.get(resolvedJobKey) : undefined);
+
+          if (!isClosed && v.status === 'pending' && !v.isExtra && v.businessId) {
+            if (excludedIds.has(v.businessId)) {
               await deleteDoc(vDoc.ref);
               continue;
             }
-            // If it's a pending visit for a rebounding job that is NOT due on this date, remove it
-            if (vJobKey && intervalJobKeys.has(vJobKey) && !matched) {
+            if (resolvedJobKey && intervalJobKeys.has(resolvedJobKey) && !match) {
               await deleteDoc(vDoc.ref);
               continue;
             }
-            // If its round entry was removed or deactivated (and not due), remove untouched pending visit
-            if (vData.roundEntryId && allEntries.length > 0 && !matched) {
+            if (v.roundEntryId && allEntries.length > 0 && !match) {
               await deleteDoc(vDoc.ref);
               continue;
             }
           }
 
-          if (vData.roundEntryId) {
-            existingRoundEntryIds.add(vData.roundEntryId);
-          }
-          if (vJobKey) {
-            existingJobKeys.add(vJobKey);
-          }
-          if (matched) {
-            existingRoundEntryIds.add(matched.entry.id);
-            existingJobKeys.add(matched.jobKey);
+          if (v.roundEntryId) presentEntryIds.add(v.roundEntryId);
+          if (resolvedJobKey) presentJobKeys.add(resolvedJobKey);
+
+          if (match) {
+            presentEntryIds.add(match.entry.id);
+            presentJobKeys.add(match.jobKey);
           }
 
-          // Keep visit order (and group / roundEntryId / job info on open days) synced with Rounds tab order
-          if (!vData.isExtra && matched) {
-            const targetOrder = matched.order;
-            const targetGroup = matched.entry.group ?? vData.group ?? '';
-            const targetJobDesc = matched.entry.jobDescription ?? '';
-            const targetJobId = matched.entry.jobId;
+          if (!v.isExtra && match) {
+            const newOrder = match.order;
+            const newGroup = match.entry.group ?? v.group ?? '';
+            const newDesc = match.entry.jobDescription ?? '';
+            const newJobId = match.entry.jobId;
+            const patch: Record<string, unknown> = {};
 
-            const patch: Record<string, any> = {};
-            if (vData.order !== targetOrder) {
-              patch.order = targetOrder;
-            }
+            if (v.order !== newOrder) patch.order = newOrder;
+
             if (!isClosed) {
-              if (vData.group !== targetGroup) patch.group = targetGroup;
-              if (vData.roundEntryId !== matched.entry.id) patch.roundEntryId = matched.entry.id;
-              if (targetJobId && vData.jobId !== targetJobId) patch.jobId = targetJobId;
-              if (vData.status === 'pending') {
-                if ((vData.jobDescription ?? '') !== targetJobDesc) {
-                  patch.jobDescription = targetJobDesc;
+              if (v.group !== newGroup) patch.group = newGroup;
+              if (v.roundEntryId !== match.entry.id) patch.roundEntryId = match.entry.id;
+              if (newJobId && v.jobId !== newJobId) patch.jobId = newJobId;
+
+              if (v.status === 'pending') {
+                if ((v.jobDescription ?? '') !== newDesc) patch.jobDescription = newDesc;
+                if ((v.frequency ?? '') !== (match.entry.frequency || '')) {
+                  patch.frequency = match.entry.frequency || '';
                 }
-                if ((vData.frequency ?? '') !== (matched.entry.frequency || '')) {
-                  patch.frequency = matched.entry.frequency || '';
-                }
-                const targetPrice = matched.entry.price ?? 0;
-                if (vData.price !== targetPrice) {
-                  if (vData.amount === vData.price) {
-                    patch.amount = targetPrice;
-                  }
+                const targetPrice = match.entry.price ?? 0;
+                if (v.price !== targetPrice) {
+                  if (v.amount === v.price) patch.amount = targetPrice;
                   patch.price = targetPrice;
                 }
-              } else if (vData.jobDescription === undefined && targetJobDesc) {
-                patch.jobDescription = targetJobDesc;
+              } else if (v.jobDescription === undefined && newDesc) {
+                patch.jobDescription = newDesc;
               }
             }
+
             if (Object.keys(patch).length > 0) {
               await updateDoc(vDoc.ref, patch);
             }
           }
         }
 
-        // On unclosed days, add any due entries not yet present in the day's visits
         if (!isClosed) {
           const now = Date.now();
           const user = getCurrentUserEmail();
-          for (let idx = 0; idx < dueEntries.length; idx++) {
-            const entry = dueEntries[idx];
-            const jk = jobKeyById.get(entry.id) || entry.id;
-            if (!existingRoundEntryIds.has(entry.id) && !existingJobKeys.has(jk)) {
+          const effectiveEmail = dayData.contractorEmail
+            ? normalizeEmail(dayData.contractorEmail)
+            : contractorEmail;
+
+          for (let i = 0; i < dueEntries.length; i++) {
+            const entry = dueEntries[i];
+            const jobKey = jobKeys.get(entry.id) || entry.id;
+            if (!presentEntryIds.has(entry.id) && !presentJobKeys.has(jobKey)) {
               const busSnap = await getDoc(doc(db, 'businesses', entry.businessId));
               const bus = busSnap.exists()
                 ? ({ id: busSnap.id, ...(busSnap.data() as Omit<Business, 'id'>) } as Business)
                 : undefined;
-              const newRef = doc(visitsCol);
+
+              const visitRef = doc(visitsCol);
               const visitData: Omit<Visit, 'id'> = {
                 roundEntryId: entry.id,
                 businessId: entry.businessId,
                 ...(entry.jobId ? { jobId: entry.jobId } : {}),
                 name: bus?.name || entry.jobDescription || 'Unknown',
                 jobDescription: entry.jobDescription || '',
-                order: entry.order ?? idx,
+                order: entry.order ?? i,
                 group: entry.group ?? '',
                 price: entry.price ?? 0,
                 status: 'pending',
@@ -228,10 +313,11 @@ export async function startDay(date: string, roundId: RoundId): Promise<string> 
                 updatedBy: user,
                 updatedAt: now,
                 frequency: entry.frequency || '',
+                ...(effectiveEmail ? { contractorEmail: effectiveEmail } : {}),
               };
-              await setDoc(newRef, visitData);
-              existingRoundEntryIds.add(entry.id);
-              existingJobKeys.add(jk);
+              await setDoc(visitRef, visitData);
+              presentEntryIds.add(entry.id);
+              presentJobKeys.add(jobKey);
             }
           }
         }
@@ -242,14 +328,20 @@ export async function startDay(date: string, roundId: RoundId): Promise<string> 
     }
   }
 
-  // Create the day doc
-  await setDoc(dayRef, {
-    date,
-    roundId,
-    closed: false,
-  }, { merge: true });
+  await setDoc(
+    dayRef,
+    {
+      date,
+      roundId,
+      closed: false,
+      startedAt: Date.now(),
+      ...(contractorEmail ? { contractorEmail } : {}),
+      ...(contractor?.name ? { contractorName: contractor.name } : {}),
+      ...(typeof contractor?.share === 'number' ? { contractorShare: contractor.share } : {}),
+    },
+    { merge: true }
+  );
 
-  // Load active round entries for this roundId in order
   const allEntries = await listRoundEntries();
   const excludedIds = await getExcludedBusinessIds();
   const dueEntries = selectDueEntries(allEntries, roundId, date)
@@ -260,7 +352,6 @@ export async function startDay(date: string, roundId: RoundId): Promise<string> 
     return dayId;
   }
 
-  // Fetch businesses for snapshots (name, defaultPayment)
   const busSnaps = await Promise.all(
     dueEntries.map((e) => getDoc(doc(db, 'businesses', e.businessId)))
   );
@@ -274,7 +365,6 @@ export async function startDay(date: string, roundId: RoundId): Promise<string> 
   const now = Date.now();
   const user = getCurrentUserEmail();
 
-  // Write in batches of up to 400 (firestore limit is 500)
   const batch = writeBatch(db);
   for (let i = 0; i < dueEntries.length; i++) {
     const entry = dueEntries[i];
@@ -297,6 +387,7 @@ export async function startDay(date: string, roundId: RoundId): Promise<string> 
       updatedBy: user,
       updatedAt: now,
       frequency: entry.frequency || '',
+      ...(contractorEmail ? { contractorEmail } : {}),
     };
 
     batch.set(visitRef, visitData);
@@ -306,80 +397,108 @@ export async function startDay(date: string, roundId: RoundId): Promise<string> 
   return dayId;
 }
 
-export function watchDay(dayId: string, cb: (day: Day | null) => void): Unsubscribe {
-  const ref = doc(db, 'days', dayId);
+export function watchDay(
+  dayId: string,
+  cb: (day: Day | null) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const dayRef = doc(db, 'days', dayId);
   return onSnapshot(
-    ref,
+    dayRef,
     (snap) => {
-      if (!snap.exists()) {
-        cb(null);
-      } else {
+      if (snap.exists()) {
         cb({ id: snap.id, ...(snap.data() as Omit<Day, 'id'>) });
+      } else {
+        cb(null);
       }
     },
     (err) => {
       console.error(`watchDay(${dayId}) error:`, err);
+      onError?.(err);
     }
   );
 }
 
-export function watchVisits(dayId: string, cb: (visits: Visit[]) => void): Unsubscribe {
-  const col = collection(db, 'days', dayId, 'visits');
+export function watchVisits(
+  dayId: string,
+  cb: (visits: Visit[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const visitsCol = collection(db, 'days', dayId, 'visits');
   return onSnapshot(
-    col,
+    visitsCol,
     (snap) => {
-      const visits = snap.docs.map(
-        (d) => ({ id: d.id, ...(d.data() as Omit<Visit, 'id'>) })
-      );
+      const visits: Visit[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Visit, 'id'>),
+      }));
       visits.sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       cb(visits);
     },
     (err) => {
       console.error(`watchVisits(${dayId}) error:`, err);
+      onError?.(err);
     }
   );
 }
 
-async function updateJobLastDoneDate(
+export function watchDaysForDate(
+  date: string,
+  cb: (days: Day[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const q = query(collection(db, 'days'), where('date', '==', date));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: Day[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Day, 'id'>),
+      }));
+      cb(list);
+    },
+    (err) => {
+      console.error(`watchDaysForDate(${date}) error:`, err);
+      onError?.(err);
+    }
+  );
+}
+
+export async function updateJobLastDoneDate(
   roundEntryId: string,
-  newDate: string | null
+  lastDoneDate: string | null
 ): Promise<void> {
   const entryRef = doc(db, 'roundEntries', roundEntryId);
   const entrySnap = await getDoc(entryRef);
   if (!entrySnap.exists()) return;
 
-  const entryData = entrySnap.data() as RoundEntry;
-  const businessId = entryData.businessId;
-  const nextValue = newDate ? newDate : deleteField();
+  const entry = entrySnap.data() as RoundEntry;
+  const businessId = entry.businessId;
+  const value = lastDoneDate || deleteField();
 
   if (businessId) {
-    // Update lastDoneDate across entries of THIS logical job only
-    // so separate jobs on the same business keep independent cycle anchors
     const allBizEntries = await listRoundEntries(undefined, businessId);
-    const jobKeyById = assignJobKeys(allBizEntries);
-    const targetJobKey = jobKeyById.get(roundEntryId);
-    const sameJobEntries = targetJobKey
-      ? allBizEntries.filter((e) => jobKeyById.get(e.id) === targetJobKey)
+    const jobKeys = assignJobKeys(allBizEntries);
+    const targetKey = jobKeys.get(roundEntryId);
+    const siblings = targetKey
+      ? allBizEntries.filter((e) => jobKeys.get(e.id) === targetKey)
       : allBizEntries.filter((e) => e.id === roundEntryId);
-    if (sameJobEntries.length > 0) {
+
+    if (siblings.length > 0) {
       const batch = writeBatch(db);
-      sameJobEntries.forEach((e) => {
-        batch.update(doc(db, 'roundEntries', e.id), { lastDoneDate: nextValue });
+      siblings.forEach((s) => {
+        batch.update(doc(db, 'roundEntries', s.id), { lastDoneDate: value });
       });
       await batch.commit();
     } else {
-      await updateDoc(entryRef, {
-        lastDoneDate: nextValue,
-      });
+      await updateDoc(entryRef, { lastDoneDate: value });
     }
   } else {
-    await updateDoc(entryRef, {
-      lastDoneDate: nextValue,
-    });
+    await updateDoc(entryRef, { lastDoneDate: value });
   }
 }
 
-async function findPreviousDoneDateForJob(params: {
+export async function findPreviousDoneDateForJob(params: {
   businessId?: string;
   roundEntryId?: string;
   jobId?: string;
@@ -387,74 +506,59 @@ async function findPreviousDoneDateForJob(params: {
   excludeVisitId?: string;
 }): Promise<string | null> {
   const { businessId, roundEntryId, jobId, excludeDayId, excludeVisitId } = params;
-  const sameJobEntryIds = new Set<string>();
-  if (roundEntryId) {
-    sameJobEntryIds.add(roundEntryId);
-  }
 
-  let isSingleJobBusiness = false;
+  const targetEntryIds = new Set<string>();
+  if (roundEntryId) targetEntryIds.add(roundEntryId);
+
+  let hasSingleJobForBiz = false;
   if (businessId) {
-    const allBizEntries = await listRoundEntries(undefined, businessId);
-    const jobKeyById = assignJobKeys(allBizEntries);
-    const uniqueJobKeys = new Set(jobKeyById.values());
-    isSingleJobBusiness = uniqueJobKeys.size === 1;
+    const bizEntries = await listRoundEntries(undefined, businessId);
+    const jobKeys = assignJobKeys(bizEntries);
+    const distinctKeys = new Set(jobKeys.values());
+    hasSingleJobForBiz = distinctKeys.size === 1;
 
-    let targetJobKey = roundEntryId ? jobKeyById.get(roundEntryId) : undefined;
-    if (!targetJobKey && jobId?.trim()) {
-      const byJobId = allBizEntries.find((e) => e.jobId?.trim() === jobId.trim());
-      if (byJobId) {
-        targetJobKey = jobKeyById.get(byJobId.id);
-      }
+    let targetKey = roundEntryId ? jobKeys.get(roundEntryId) : undefined;
+    if (!targetKey && jobId?.trim()) {
+      const matched = bizEntries.find((e) => e.jobId?.trim() === jobId.trim());
+      if (matched) targetKey = jobKeys.get(matched.id);
     }
-    if (!targetJobKey && isSingleJobBusiness) {
-      targetJobKey = Array.from(uniqueJobKeys)[0];
+    if (!targetKey && hasSingleJobForBiz) {
+      targetKey = Array.from(distinctKeys)[0];
     }
-    if (targetJobKey) {
-      for (const e of allBizEntries) {
-        if (jobKeyById.get(e.id) === targetJobKey) {
-          sameJobEntryIds.add(e.id);
+
+    if (targetKey) {
+      for (const e of bizEntries) {
+        if (jobKeys.get(e.id) === targetKey) {
+          targetEntryIds.add(e.id);
         }
       }
     }
   }
 
   const daysSnap = await getDocs(query(collection(db, 'days'), orderBy('date', 'desc')));
-  for (const dayDoc of daysSnap.docs) {
-    if (excludeDayId && dayDoc.id === excludeDayId && !excludeVisitId) {
-      continue;
-    }
-    const dayDate = (dayDoc.data() as { date?: string }).date || dayDoc.id.split('_')[0];
-    if (!dayDate) continue;
+  for (const dDoc of daysSnap.docs) {
+    if (excludeDayId && dDoc.id === excludeDayId && !excludeVisitId) continue;
+    const dDate = (dDoc.data().date as string) || dDoc.id.split('_')[0];
+    if (!dDate) continue;
 
-    const visitsSnap = await getDocs(collection(db, 'days', dayDoc.id, 'visits'));
-    for (const vDoc of visitsSnap.docs) {
-      if (
-        excludeDayId &&
-        dayDoc.id === excludeDayId &&
-        excludeVisitId &&
-        vDoc.id === excludeVisitId
-      ) {
+    const vSnap = await getDocs(collection(db, 'days', dDoc.id, 'visits'));
+    for (const vDoc of vSnap.docs) {
+      if (excludeDayId && dDoc.id === excludeDayId && excludeVisitId && vDoc.id === excludeVisitId) {
         continue;
       }
       const v = vDoc.data() as Visit;
       if (v.status !== 'done' || v.isExtra) continue;
 
-      const matchesEntry = Boolean(v.roundEntryId && sameJobEntryIds.has(v.roundEntryId));
-      const matchesJobId = Boolean(jobId?.trim() && v.jobId?.trim() === jobId.trim());
-      const matchesSingleBiz = Boolean(
-        isSingleJobBusiness &&
-          businessId &&
-          v.businessId === businessId &&
-          !v.roundEntryId &&
-          !v.jobId?.trim()
+      const matchesByEntry = Boolean(v.roundEntryId && targetEntryIds.has(v.roundEntryId));
+      const matchesByJobId = Boolean(jobId?.trim() && v.jobId?.trim() === jobId.trim());
+      const matchesLegacy = Boolean(
+        hasSingleJobForBiz && businessId && v.businessId === businessId && !v.roundEntryId && !v.jobId?.trim()
       );
-
-      if (matchesEntry || matchesJobId || matchesSingleBiz) {
-        return dayDate;
+      if (matchesByEntry || matchesByJobId || matchesLegacy) {
+        return dDate;
       }
     }
   }
-
   return null;
 }
 
@@ -467,112 +571,108 @@ export async function updateVisit(
   const now = Date.now();
   const user = getCurrentUserEmail();
 
-  const dataToUpdate: Record<string, any> = {
+  const cleanPatch: Record<string, unknown> = {
     updatedAt: now,
     updatedBy: user,
   };
 
-  for (const [key, val] of Object.entries(patch)) {
-    if (key === 'id') continue;
-    if (val === undefined) {
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === 'id') continue;
+    if (v === undefined) {
       if (
-        key === 'notDoneReason' ||
-        key === 'note' ||
-        key === 'paidAt' ||
-        key === 'solvedAt' ||
-        key === 'unpaid' ||
-        key === 'prevLastDoneDate'
+        k === 'notDoneReason' ||
+        k === 'note' ||
+        k === 'paidAt' ||
+        k === 'solvedAt' ||
+        k === 'unpaid' ||
+        k === 'prevLastDoneDate' ||
+        k === 'doneAt'
       ) {
-        dataToUpdate[key] = deleteField();
+        cleanPatch[k] = deleteField();
       }
     } else {
-      dataToUpdate[key] = val;
+      cleanPatch[k] = v;
     }
   }
 
-  // If status is not notDone, ensure notDoneReason is removed from document
   if (patch.status && patch.status !== 'notDone') {
-    dataToUpdate.notDoneReason = deleteField();
+    cleanPatch.notDoneReason = deleteField();
   }
 
-  // Read current visit doc to check roundEntryId and status transition if needed
-  let existingVisit: Visit | undefined;
+  let prevVisit: Visit | undefined;
   let prevStatus: Visit['status'] | undefined;
-  let effectiveRoundEntryId: string | undefined = patch.roundEntryId;
+  let targetRoundEntryId = patch.roundEntryId;
 
   if (patch.status !== undefined) {
     const vSnap = await getDoc(visitRef);
     if (vSnap.exists()) {
-      existingVisit = vSnap.data() as Visit;
-      prevStatus = existingVisit.status;
-      effectiveRoundEntryId = patch.roundEntryId || existingVisit.roundEntryId;
+      prevVisit = vSnap.data() as Visit;
+      prevStatus = prevVisit.status;
+      targetRoundEntryId = patch.roundEntryId || prevVisit.roundEntryId;
     }
   }
 
-  const shouldUpdateRoundEntry = patch.status === 'done';
-  const isRevertingFromDone =
-    prevStatus === 'done' && Boolean(patch.status) && patch.status !== 'done';
+  const transitioningToDone = patch.status === 'done';
+  const revertingFromDone = prevStatus === 'done' && Boolean(patch.status) && patch.status !== 'done';
 
-  let cachedDayDate: string | undefined;
-  if (patch.status === 'done' && prevStatus !== 'done' && effectiveRoundEntryId) {
+  if (patch.status === 'done' && prevStatus !== 'done' && patch.doneAt === undefined) {
+    cleanPatch.doneAt = now;
+  } else if (revertingFromDone) {
+    cleanPatch.doneAt = deleteField();
+  }
+
+  let dayDate: string | undefined;
+  if (patch.status === 'done' && prevStatus !== 'done' && targetRoundEntryId) {
     try {
       const [daySnap, entrySnap] = await Promise.all([
         getDoc(doc(db, 'days', dayId)),
-        getDoc(doc(db, 'roundEntries', effectiveRoundEntryId)),
+        getDoc(doc(db, 'roundEntries', targetRoundEntryId)),
       ]);
-      cachedDayDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
-      if (
-        cachedDayDate &&
-        entrySnap.exists() &&
-        (entrySnap.data() as RoundEntry).lastDoneDate !== cachedDayDate
-      ) {
-        dataToUpdate.prevLastDoneDate = (entrySnap.data() as RoundEntry).lastDoneDate || '';
+      dayDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
+      if (dayDate && entrySnap.exists() && entrySnap.data().lastDoneDate !== dayDate) {
+        cleanPatch.prevLastDoneDate = (entrySnap.data() as RoundEntry).lastDoneDate || '';
       }
     } catch (err) {
       console.warn('Notice: Could not capture prevLastDoneDate before updateDoc:', err);
     }
-  } else if (isRevertingFromDone) {
-    dataToUpdate.prevLastDoneDate = deleteField();
+  } else if (revertingFromDone) {
+    cleanPatch.prevLastDoneDate = deleteField();
   }
 
-  await updateDoc(visitRef, dataToUpdate);
+  await updateDoc(visitRef, cleanPatch);
 
-  if (shouldUpdateRoundEntry && effectiveRoundEntryId) {
+  if (transitioningToDone && targetRoundEntryId) {
     try {
-      let dayDate = cachedDayDate;
-      if (!dayDate) {
+      let effectiveDate = dayDate;
+      if (!effectiveDate) {
         const daySnap = await getDoc(doc(db, 'days', dayId));
-        dayDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
+        effectiveDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
       }
-      if (dayDate) {
-        await updateJobLastDoneDate(effectiveRoundEntryId, dayDate);
+      if (effectiveDate) {
+        await updateJobLastDoneDate(targetRoundEntryId, effectiveDate);
       }
     } catch (err) {
       console.warn('Notice: Could not update lastDoneDate on roundEntry:', err);
     }
-  } else if (isRevertingFromDone && effectiveRoundEntryId) {
+  } else if (revertingFromDone && targetRoundEntryId) {
     try {
       const [daySnap, entrySnap] = await Promise.all([
         getDoc(doc(db, 'days', dayId)),
-        getDoc(doc(db, 'roundEntries', effectiveRoundEntryId)),
+        getDoc(doc(db, 'roundEntries', targetRoundEntryId)),
       ]);
-      const dayDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
-      if (
-        entrySnap.exists() &&
-        dayDate &&
-        (entrySnap.data() as RoundEntry).lastDoneDate === dayDate
-      ) {
+      const dDate = daySnap.exists() ? (daySnap.data().date as string) : undefined;
+      if (entrySnap.exists() && dDate && entrySnap.data().lastDoneDate === dDate) {
         const prevDate =
-          existingVisit?.prevLastDoneDate !== undefined
-            ? existingVisit.prevLastDoneDate || null
+          prevVisit?.prevLastDoneDate !== undefined
+            ? prevVisit.prevLastDoneDate || null
             : await findPreviousDoneDateForJob({
-                businessId: existingVisit?.businessId,
-                roundEntryId: effectiveRoundEntryId,
-                jobId: existingVisit?.jobId,
+                businessId: prevVisit?.businessId,
+                roundEntryId: targetRoundEntryId,
+                jobId: prevVisit?.jobId,
                 excludeDayId: dayId,
                 excludeVisitId: visitId,
               });
-        await updateJobLastDoneDate(effectiveRoundEntryId, prevDate);
+        await updateJobLastDoneDate(targetRoundEntryId, prevDate);
       }
     } catch (err) {
       console.warn('Notice: Could not revert lastDoneDate on roundEntry:', err);
@@ -582,40 +682,41 @@ export async function updateVisit(
 
 export async function addExtraVisit(
   dayId: string,
-  visit: Omit<Visit, 'id' | 'order' | 'isExtra' | 'updatedAt' | 'updatedBy'>
+  v: Omit<Visit, 'id' | 'order' | 'updatedAt' | 'updatedBy' | 'isExtra'>
 ): Promise<string> {
-  const col = collection(db, 'days', dayId, 'visits');
-  const snap = await getDocs(col);
+  const visitsCol = collection(db, 'days', dayId, 'visits');
+  const existing = await getDocs(visitsCol);
+
   let maxOrder = -1;
-  snap.docs.forEach((d) => {
-    const o = d.data().order;
-    if (typeof o === 'number' && o > maxOrder) {
-      maxOrder = o;
+  existing.docs.forEach((d) => {
+    const order = d.data().order;
+    if (typeof order === 'number' && order > maxOrder) {
+      maxOrder = order;
     }
   });
 
   const now = Date.now();
   const user = getCurrentUserEmail();
-  const newRef = doc(col);
+  const visitRef = doc(visitsCol);
 
-  // Strip undefined fields to ensure clean data in Firestore
-  const cleanVisit: Record<string, any> = {};
-  for (const [key, val] of Object.entries(visit)) {
+  const cleanInput: Record<string, unknown> = {};
+  for (const [k, val] of Object.entries(v)) {
     if (val !== undefined) {
-      cleanVisit[key] = val;
+      cleanInput[k] = val;
     }
   }
 
-  const newVisit: Record<string, any> = {
-    ...cleanVisit,
+  const visitData: Record<string, unknown> = {
+    ...cleanInput,
     order: maxOrder + 1,
     isExtra: true,
     updatedAt: now,
     updatedBy: user,
+    ...(v.status === 'done' && v.doneAt === undefined ? { doneAt: now } : {}),
   };
 
-  await setDoc(newRef, newVisit);
-  return newRef.id;
+  await setDoc(visitRef, visitData);
+  return visitRef.id;
 }
 
 export async function addOnRequestVisit(dayId: string, businessId: string): Promise<string> {
@@ -626,18 +727,20 @@ export async function addOnRequestVisit(dayId: string, businessId: string): Prom
   }
   const bus = busSnap.data() as Business;
 
-  // Look for any roundEntry for this business to find price & group
   const entries = await listRoundEntries(undefined, businessId);
-  const price = entries.length > 0 ? (entries[0].price ?? 0) : 0;
+  const price = entries.length > 0 ? entries[0].price ?? 0 : 0;
   const group =
-    (entries.length > 0 && entries[0].group) ||
-    (bus.suburb ? `${bus.suburb} (On-Request)` : 'On-Request');
+    entries.length > 0 && entries[0].group
+      ? entries[0].group
+      : bus.suburb
+        ? `${bus.suburb} (On-Request)`
+        : 'On-Request';
 
-  const visitData: Omit<Visit, 'id' | 'order' | 'isExtra' | 'updatedAt' | 'updatedBy'> = {
+  const visitData: Omit<Visit, 'id' | 'order' | 'updatedAt' | 'updatedBy' | 'isExtra'> = {
     businessId,
     ...(entries.length > 0 && entries[0]?.jobId ? { jobId: entries[0].jobId } : {}),
     name: bus.name,
-    jobDescription: entries.length > 0 ? entries[0]?.jobDescription || '' : '',
+    jobDescription: (entries.length > 0 && entries[0]?.jobDescription) || '',
     group,
     price,
     status: 'pending',
@@ -655,8 +758,10 @@ export async function addOnRequestVisit(dayId: string, businessId: string): Prom
 
 export async function setBanked(dayId: string, amount: number, note?: string): Promise<void> {
   const dayRef = doc(db, 'days', dayId);
-  const patch: Record<string, any> = {
+  const patch: Record<string, unknown> = {
     bankedAmount: amount,
+    bankedBy: getCurrentUserEmail(),
+    bankedAt: Date.now(),
   };
   if (note !== undefined) {
     patch.bankedNote = note;
@@ -664,9 +769,57 @@ export async function setBanked(dayId: string, amount: number, note?: string): P
   await updateDoc(dayRef, patch);
 }
 
-export async function setDayClosed(dayId: string, closed: boolean): Promise<void> {
+export async function setDayClosed(
+  dayId: string,
+  closed: boolean,
+  options?: { lockShare?: number; contractorEmail?: string; contractorName?: string }
+): Promise<void> {
   const dayRef = doc(db, 'days', dayId);
-  await updateDoc(dayRef, { closed });
+  const patch: Record<string, unknown> = {
+    closed,
+    closedAt: closed ? Date.now() : deleteField(),
+  };
+
+  if (closed && options) {
+    try {
+      const snap = await getDoc(dayRef);
+      const existing = snap.exists() ? (snap.data() as Partial<Day>) : undefined;
+      if (existing?.contractorShare === undefined && typeof options.lockShare === 'number') {
+        patch.contractorShare = options.lockShare;
+      }
+      if (!existing?.contractorEmail && options.contractorEmail?.trim()) {
+        patch.contractorEmail = normalizeEmail(options.contractorEmail);
+      }
+      if (!existing?.contractorName && options.contractorName?.trim()) {
+        patch.contractorName = options.contractorName.trim();
+      }
+    } catch {
+      if (typeof options.lockShare === 'number') {
+        patch.contractorShare = options.lockShare;
+      }
+    }
+  }
+
+  await updateDoc(dayRef, patch);
+}
+
+export async function updateDayContractorMeta(
+  dayId: string,
+  patch: { contractorShare?: number; contractorEmail?: string; contractorName?: string }
+): Promise<void> {
+  const dayRef = doc(db, 'days', dayId);
+  const clean: Record<string, unknown> = {};
+  if (typeof patch.contractorShare === 'number' && !Number.isNaN(patch.contractorShare)) {
+    clean.contractorShare = Math.min(1, Math.max(0, patch.contractorShare));
+  }
+  if (patch.contractorEmail !== undefined) {
+    clean.contractorEmail = normalizeEmail(patch.contractorEmail);
+  }
+  if (patch.contractorName !== undefined) {
+    clean.contractorName = patch.contractorName.trim();
+  }
+  if (Object.keys(clean).length === 0) return;
+  await updateDoc(dayRef, clean);
 }
 
 export async function deleteDay(dayId: string): Promise<void> {
@@ -706,7 +859,7 @@ export async function deleteDay(dayId: string): Promise<void> {
     const notesCol = collection(db, 'notes');
     const notesSnap = await getDocs(query(notesCol, where('dayId', '==', dayId)));
     if (!notesSnap.empty) {
-      let noteBatch = writeBatch(db);
+      const noteBatch = writeBatch(db);
       for (const n of notesSnap.docs) {
         noteBatch.delete(n.ref);
       }
@@ -757,7 +910,6 @@ export async function listDaysInMonth(yyyyMm: string): Promise<{ day: Day; visit
     return [];
   }
 
-  // Fetch all days' visits concurrently in parallel instead of sequentially
   const results: { day: Day; visits: Visit[] }[] = await Promise.all(
     snap.docs.map(async (dayDoc) => {
       const day: Day = { id: dayDoc.id, ...(dayDoc.data() as Omit<Day, 'id'>) };
@@ -771,16 +923,19 @@ export async function listDaysInMonth(yyyyMm: string): Promise<{ day: Day; visit
     })
   );
 
-  // Sort days by date ascending
   results.sort((a, b) => a.day.date.localeCompare(b.day.date));
   return results;
 }
 
-export async function resetDayVisits(date: string, roundId: RoundId): Promise<string> {
-  const dayId = formatDayId(date, roundId);
+export async function resetDayVisits(
+  date: string,
+  roundId: RoundId,
+  contractor?: DayContractorContext
+): Promise<string> {
+  const dayId = await formatDayId(date, roundId, contractor);
   const dayRef = doc(db, 'days', dayId);
+  const contractorEmail = contractor?.email ? normalizeEmail(contractor.email) : undefined;
 
-  // Delete all existing visits for this day
   const visitsSnap = await getDocs(collection(db, 'days', dayId, 'visits'));
   if (!visitsSnap.empty) {
     let delBatch = writeBatch(db);
@@ -799,14 +954,21 @@ export async function resetDayVisits(date: string, roundId: RoundId): Promise<st
     }
   }
 
-  // Ensure day doc exists
-  await setDoc(dayRef, {
-    date,
-    roundId,
-    closed: false,
-  }, { merge: true });
+  await setDoc(
+    dayRef,
+    {
+      date,
+      roundId,
+      closed: false,
+      startedAt: Date.now(),
+      closedAt: deleteField(),
+      ...(contractorEmail ? { contractorEmail } : {}),
+      ...(contractor?.name ? { contractorName: contractor.name } : {}),
+      ...(typeof contractor?.share === 'number' ? { contractorShare: contractor.share } : {}),
+    },
+    { merge: true }
+  );
 
-  // Load active round entries for this roundId in order
   const allEntries = await listRoundEntries();
   const excludedIds = await getExcludedBusinessIds();
   const dueEntries = selectDueEntries(allEntries, roundId, date)
@@ -852,6 +1014,7 @@ export async function resetDayVisits(date: string, roundId: RoundId): Promise<st
       updatedBy: user,
       updatedAt: now,
       frequency: entry.frequency || '',
+      ...(contractorEmail ? { contractorEmail } : {}),
     };
 
     batch.set(visitRef, visitData);
@@ -877,43 +1040,151 @@ export interface PendingVisitItem {
   visit: Visit;
 }
 
-export async function listPendingVisits(): Promise<PendingVisitItem[]> {
-  const col = collection(db, 'days');
-  const snap = await getDocs(query(col, orderBy('date', 'desc')));
-  const results: PendingVisitItem[] = [];
+const isPendingVisitPredicate = (v: Visit): boolean => v.followUp === true && !v.solvedAt;
+const isSolvedVisitPredicate = (v: Visit): boolean => Boolean(v.solvedAt);
 
-  for (const dayDoc of snap.docs) {
-    const day: Day = { id: dayDoc.id, ...(dayDoc.data() as Omit<Day, 'id'>) };
-    const visitsCol = collection(db, 'days', dayDoc.id, 'visits');
-    const visitsSnap = await getDocs(visitsCol);
-    for (const vDoc of visitsSnap.docs) {
-      const v = { id: vDoc.id, ...(vDoc.data() as Omit<Visit, 'id'>) };
-      const isPending = v.followUp === true && !v.solvedAt;
-      if (isPending) {
-        results.push({ day, visit: v });
+function sortPendingItems(items: PendingVisitItem[]): PendingVisitItem[] {
+  return [...items].sort((a, b) => {
+    const dateCmp = (b.day.date || '').localeCompare(a.day.date || '');
+    return dateCmp !== 0 ? dateCmp : (a.visit.order ?? 0) - (b.visit.order ?? 0);
+  });
+}
+
+function buildFallbackDayFromId(dayId: string): Day {
+  return {
+    id: dayId,
+    date: dayId.split('_')[0] || '',
+    roundId: (dayId.split('_')[1] as RoundId) || 'MON1',
+    closed: true,
+  };
+}
+
+async function fetchDaysByIds(dayIds: string[]): Promise<Map<string, Day>> {
+  const uniqueIds = Array.from(new Set(dayIds.filter(Boolean)));
+  const entries = await Promise.all(
+    uniqueIds.map(async (id): Promise<[string, Day]> => {
+      try {
+        const snap = await getDoc(doc(db, 'days', id));
+        if (snap && snap.exists()) {
+          return [id, { id: snap.id, ...(snap.data() as Omit<Day, 'id'>) }];
+        }
+      } catch (err) {
+        console.warn(`Notice: Could not load day ${id}, using parsed fallback:`, err);
       }
+      return [id, buildFallbackDayFromId(id)];
+    })
+  );
+  return new Map(entries);
+}
+
+function collectMatchingVisits(
+  target: PendingVisitItem[],
+  seenKeys: Set<string>,
+  day: Day,
+  docs: QueryDocumentSnapshot<DocumentData>[],
+  predicate: (v: Visit) => boolean
+): void {
+  for (const d of docs) {
+    const visit: Visit = { id: d.id, ...(d.data() as Omit<Visit, 'id'>) };
+    if (!predicate(visit)) continue;
+    const key = `${day.id}:${visit.id}`;
+    if (!seenKeys.has(key)) {
+      seenKeys.add(key);
+      target.push({ day, visit });
     }
   }
-  return results;
+}
+
+export async function listPendingAndSolvedVisits(): Promise<{
+  pending: PendingVisitItem[];
+  solved: PendingVisitItem[];
+}> {
+  const cg = collectionGroup(db, 'visits');
+  if (cg) {
+    try {
+      const [followUpSnap, solvedSnap] = await Promise.all([
+        getDocs(query(cg, where('followUp', '==', true))),
+        getDocs(query(cg, where('solvedAt', '>', 0))),
+      ]);
+
+      const allDayIds = [...followUpSnap.docs, ...solvedSnap.docs]
+        .map((d) => d.ref?.parent?.parent?.id)
+        .filter((id): id is string => Boolean(id));
+
+      const dayMap = await fetchDaysByIds(allDayIds);
+
+      const pending: PendingVisitItem[] = [];
+      const pendingSeen = new Set<string>();
+      for (const vDoc of followUpSnap.docs) {
+        const dayId = vDoc.ref?.parent?.parent?.id;
+        if (!dayId) continue;
+        const day = dayMap.get(dayId) ?? buildFallbackDayFromId(dayId);
+        collectMatchingVisits(pending, pendingSeen, day, [vDoc], isPendingVisitPredicate);
+      }
+
+      const solved: PendingVisitItem[] = [];
+      const solvedSeen = new Set<string>();
+      for (const vDoc of solvedSnap.docs) {
+        const dayId = vDoc.ref?.parent?.parent?.id;
+        if (!dayId) continue;
+        const day = dayMap.get(dayId) ?? buildFallbackDayFromId(dayId);
+        collectMatchingVisits(solved, solvedSeen, day, [vDoc], isSolvedVisitPredicate);
+      }
+
+      return {
+        pending: sortPendingItems(pending),
+        solved: sortPendingItems(solved),
+      };
+    } catch (err) {
+      console.warn(
+        'collectionGroup query for pending/solved visits failed, falling back to scanning days:',
+        err
+      );
+    }
+  }
+
+  const col = collection(db, 'days');
+  const snap = await getDocs(query(col, orderBy('date', 'desc')));
+  const perDay = await Promise.all(
+    snap.docs.map(async (dayDoc) => {
+      const day: Day = { id: dayDoc.id, ...(dayDoc.data() as Omit<Day, 'id'>) };
+      const visitsCol = collection(db, 'days', dayDoc.id, 'visits');
+      const [followUpSnap, solvedSnap] = await Promise.all([
+        getDocs(query(visitsCol, where('followUp', '==', true))),
+        getDocs(query(visitsCol, where('solvedAt', '>', 0))),
+      ]);
+      return {
+        day,
+        followUpDocs: followUpSnap.docs,
+        solvedDocs: solvedSnap.docs,
+      };
+    })
+  );
+
+  const pending: PendingVisitItem[] = [];
+  const pendingSeen = new Set<string>();
+  const solved: PendingVisitItem[] = [];
+  const solvedSeen = new Set<string>();
+
+  for (const { day, followUpDocs, solvedDocs } of perDay) {
+    collectMatchingVisits(pending, pendingSeen, day, followUpDocs, isPendingVisitPredicate);
+    collectMatchingVisits(solved, solvedSeen, day, solvedDocs, isSolvedVisitPredicate);
+  }
+
+  return {
+    pending: sortPendingItems(pending),
+    solved: sortPendingItems(solved),
+  };
+}
+
+export async function listPendingVisits(): Promise<PendingVisitItem[]> {
+  const { pending } = await listPendingAndSolvedVisits();
+  return pending;
 }
 
 export async function listSolvedVisits(): Promise<PendingVisitItem[]> {
-  const col = collection(db, 'days');
-  const snap = await getDocs(query(col, orderBy('date', 'desc')));
-  const results: PendingVisitItem[] = [];
-
-  for (const dayDoc of snap.docs) {
-    const day: Day = { id: dayDoc.id, ...(dayDoc.data() as Omit<Day, 'id'>) };
-    const visitsCol = collection(db, 'days', dayDoc.id, 'visits');
-    const visitsSnap = await getDocs(visitsCol);
-    for (const vDoc of visitsSnap.docs) {
-      const v = { id: vDoc.id, ...(vDoc.data() as Omit<Visit, 'id'>) };
-      if (v.solvedAt) {
-        results.push({ day, visit: v });
-      }
-    }
-  }
-  return results;
+  const { solved } = await listPendingAndSolvedVisits();
+  return solved;
 }
 
 export async function markVisitSolved(dayId: string, visitId: string): Promise<void> {
@@ -1007,7 +1278,6 @@ export async function syncVisitsForRoundEntryChange(params: {
     entryData,
   } = params;
 
-  // Find all unclosed days in Firestore
   const daysCol = collection(db, 'days');
   const daysSnap = await getDocs(query(daysCol, where('closed', '==', false)));
   if (daysSnap.empty) return;
@@ -1027,55 +1297,46 @@ export async function syncVisitsForRoundEntryChange(params: {
   const user = getCurrentUserEmail();
   const now = Date.now();
 
-  // Process days in parallel
-  await Promise.all(daysSnap.docs.map(async (dDoc) => {
-    const dayData = dDoc.data();
-    const dayRoundId = dayData.roundId as RoundId;
-    const dayDate = (dayData.date as string) || dDoc.id.split('_')[0];
-    const visitsCol = collection(db, 'days', dDoc.id, 'visits');
-    const dueOnDay = isJobDueOnDate({
-      frequency: entryData.frequency,
-      extraInfo: entryData.extraInfo,
-      lastDoneDate: entryData.lastDoneDate,
-      targetDate: dayDate,
-    });
+  await Promise.all(
+    daysSnap.docs.map(async (dDoc) => {
+      const dayData = dDoc.data();
+      const dayRoundId = dayData.roundId as RoundId;
+      const dayDate = (dayData.date as string) || dDoc.id.split('_')[0];
+      const visitsCol = collection(db, 'days', dDoc.id, 'visits');
+      const dueOnDay = isJobDueOnDate({
+        frequency: entryData.frequency,
+        extraInfo: entryData.extraInfo,
+        lastDoneDate: entryData.lastDoneDate,
+        targetDate: dayDate,
+      });
 
-    const bizVisitsSnap = await getDocs(query(visitsCol, where('businessId', '==', businessId)));
-    const matchingDocs = bizVisitsSnap.docs.filter((vDoc) => {
-      const v = vDoc.data() as Visit;
-      if (v.isExtra) return false;
-      if (v.roundEntryId && knownEntryIds.has(v.roundEntryId)) return true;
-      if (jobId && v.jobId === jobId) return true;
-      if (knownEntryIds.size === 0 && !jobId) return true;
-      if (matchLegacyWithoutIds && !v.roundEntryId && !v.jobId?.trim()) return true;
-      return false;
-    });
-    const pendingMatchingDocs = matchingDocs.filter(
-      (vDoc) => (vDoc.data() as Visit).status === 'pending'
-    );
+      const bizVisitsSnap = await getDocs(query(visitsCol, where('businessId', '==', businessId)));
+      const matchingDocs = bizVisitsSnap.docs.filter((vDoc) => {
+        const v = vDoc.data() as Visit;
+        if (v.isExtra) return false;
+        if (v.roundEntryId && knownEntryIds.has(v.roundEntryId)) return true;
+        if (jobId && v.jobId === jobId) return true;
+        if (knownEntryIds.size === 0 && !jobId) return true;
+        if (matchLegacyWithoutIds && !v.roundEntryId && !v.jobId?.trim()) return true;
+        return false;
+      });
+      const pendingMatchingDocs = matchingDocs.filter((vDoc) => (vDoc.data() as Visit).status === 'pending');
 
-    // 1. If inactive, removed from this round, or not due on this date: drop untouched pending visits for THIS job
-    if (active === false || removedRoundIds.includes(dayRoundId) || !dueOnDay) {
-      await Promise.all(pendingMatchingDocs.map((vDoc) => deleteDoc(vDoc.ref)));
-      return;
-    }
+      if (active === false || removedRoundIds.includes(dayRoundId) || !dueOnDay) {
+        await Promise.all(pendingMatchingDocs.map((vDoc) => deleteDoc(vDoc.ref)));
+        return;
+      }
 
-    const targetEntryId =
-      addedEntryIdsByRound?.[dayRoundId] || retainedEntryIdsByRound?.[dayRoundId];
-    const isTargetRound =
-      addedRoundIds.includes(dayRoundId) || Boolean(retainedEntryIdsByRound?.[dayRoundId]);
-
-    // 2. If this day's round is targeted (already verified active !== false and dueOnDay above):
-    if (isTargetRound && !isExcludedBus) {
-      if (matchingDocs.length === 0) {
-        const allVisitsSnap = await getDocs(visitsCol);
+      const targetEntryId = addedEntryIdsByRound?.[dayRoundId] || retainedEntryIdsByRound?.[dayRoundId];
+      if ((addedRoundIds.includes(dayRoundId) || Boolean(retainedEntryIdsByRound?.[dayRoundId])) && !isExcludedBus && matchingDocs.length === 0) {
+        const allDayVisitsSnap = await getDocs(visitsCol);
         let maxOrder = -1;
-        allVisitsSnap.forEach((v) => {
-          const ord = v.data().order;
-          if (typeof ord === 'number' && ord > maxOrder) maxOrder = ord;
+        allDayVisitsSnap.forEach((d) => {
+          const order = d.data().order;
+          if (typeof order === 'number' && order > maxOrder) maxOrder = order;
         });
 
-        const newVisitRef = doc(visitsCol);
+        const visitRef = doc(visitsCol);
         const visitData: Omit<Visit, 'id'> = {
           ...(targetEntryId ? { roundEntryId: targetEntryId } : {}),
           businessId,
@@ -1092,125 +1353,125 @@ export async function syncVisitsForRoundEntryChange(params: {
           updatedBy: user,
           updatedAt: now,
           frequency: entryData.frequency || '',
+          ...(dayData.contractorEmail
+            ? { contractorEmail: normalizeEmail(dayData.contractorEmail) }
+            : {}),
         };
-        await setDoc(newVisitRef, visitData);
+        await setDoc(visitRef, visitData);
         return;
       }
-    }
 
-    // 3. For any retained pending visits for this job on unclosed days, update price, group, frequency, job info
-    if (!removedRoundIds.includes(dayRoundId) && pendingMatchingDocs.length > 0) {
-      await Promise.all(
-        pendingMatchingDocs.map((vDoc) => {
-          const patch: Record<string, any> = {
-            price: entryData.price,
-            amount: entryData.price,
-            group: entryData.group,
-            frequency: entryData.frequency,
-            jobDescription: entryData.jobDescription || '',
-            updatedAt: now,
-            updatedBy: user,
-          };
-          if (jobId) patch.jobId = jobId;
-          if (targetEntryId) patch.roundEntryId = targetEntryId;
-          return updateDoc(vDoc.ref, patch);
-        })
-      );
-    }
-  }));
+      if (!removedRoundIds.includes(dayRoundId) && pendingMatchingDocs.length > 0) {
+        await Promise.all(
+          pendingMatchingDocs.map((vDoc) => {
+            const patch: Record<string, unknown> = {
+              price: entryData.price,
+              amount: entryData.price,
+              group: entryData.group,
+              frequency: entryData.frequency,
+              jobDescription: entryData.jobDescription || '',
+              updatedAt: now,
+              updatedBy: user,
+            };
+            if (jobId) patch.jobId = jobId;
+            if (targetEntryId) patch.roundEntryId = targetEntryId;
+            return updateDoc(vDoc.ref, patch);
+          })
+        );
+      }
+    })
+  );
 }
 
 export async function syncVisitsOrderForRound(roundId: RoundId): Promise<void> {
-  const daysSnap = await getDocs(
-    query(collection(db, 'days'), where('roundId', '==', roundId))
-  );
+  const daysSnap = await getDocs(query(collection(db, 'days'), where('roundId', '==', roundId)));
   if (daysSnap.empty) return;
-
-  const openDayDocs = daysSnap.docs.filter((d) => !d.data().closed);
-  if (openDayDocs.length === 0) return;
+  const openDays = daysSnap.docs.filter((d) => !d.data().closed);
+  if (openDays.length === 0) return;
 
   const allEntries = await listRoundEntries();
-  const jobKeyById = assignJobKeys(allEntries);
-  const singleJobKeyByBiz = buildSingleJobKeyMap(allEntries, jobKeyById);
+  const jobKeys = assignJobKeys(allEntries);
+  const uniqueByBiz = buildUniqueJobKeyByBusiness(allEntries, jobKeys);
 
   await Promise.all(
-    openDayDocs.map(async (dayDoc) => {
-      const dayData = dayDoc.data();
-      const dayDate = (dayData.date as string) || dayDoc.id.split('_')[0];
+    openDays.map(async (dDoc) => {
+      const dayDate = (dDoc.data().date as string) || dDoc.id.split('_')[0];
       const dueEntries = selectDueEntries(allEntries, roundId, dayDate).sort(
         (a, b) => (a.order ?? 0) - (b.order ?? 0)
       );
       if (dueEntries.length === 0) return;
 
-      const dueByEntryId = new Map<string, { entry: RoundEntry; order: number }>();
-      const dueByJobKey = new Map<string, { entry: RoundEntry; order: number }>();
+      const byEntryId = new Map<string, { entry: RoundEntry; order: number }>();
+      const byJobKey = new Map<string, { entry: RoundEntry; order: number }>();
       dueEntries.forEach((entry, idx) => {
         const order = entry.order ?? idx;
-        dueByEntryId.set(entry.id, { entry, order });
-        const jk = jobKeyById.get(entry.id);
-        if (jk && !dueByJobKey.has(jk)) {
-          dueByJobKey.set(jk, { entry, order });
+        byEntryId.set(entry.id, { entry, order });
+        const key = jobKeys.get(entry.id);
+        if (key && !byJobKey.has(key)) {
+          byJobKey.set(key, { entry, order });
         }
       });
 
-      const visitsSnap = await getDocs(collection(db, 'days', dayDoc.id, 'visits'));
+      const visitsSnap = await getDocs(collection(db, 'days', dDoc.id, 'visits'));
       if (visitsSnap.empty) return;
 
       let batch = writeBatch(db);
-      let opCount = 0;
+      let count = 0;
 
       for (const vDoc of visitsSnap.docs) {
-        const vData = vDoc.data() as Visit;
-        if (vData.isExtra) continue;
+        const v = vDoc.data() as Visit;
+        if (v.isExtra) continue;
+        const resolvedJobKey = resolveVisitJobKey(v, jobKeys, uniqueByBiz);
+        const target =
+          (v.roundEntryId ? byEntryId.get(v.roundEntryId) : undefined) ??
+          (resolvedJobKey ? byJobKey.get(resolvedJobKey) : undefined);
 
-        const vJobKey = resolveVisitJobKey(vData, jobKeyById, singleJobKeyByBiz);
-        const matched =
-          (vData.roundEntryId ? dueByEntryId.get(vData.roundEntryId) : undefined) ??
-          (vJobKey ? dueByJobKey.get(vJobKey) : undefined);
-        if (!matched) continue;
-
-        const targetOrder = matched.order;
-        const targetGroup = matched.entry.group ?? vData.group ?? '';
-        const targetJobId = matched.entry.jobId;
+        if (!target) continue;
+        const nextOrder = target.order;
+        const nextGroup = target.entry.group ?? v.group ?? '';
+        const nextJobId = target.entry.jobId;
 
         if (
-          vData.order !== targetOrder ||
-          vData.group !== targetGroup ||
-          vData.roundEntryId !== matched.entry.id ||
-          (targetJobId && vData.jobId !== targetJobId)
+          v.order !== nextOrder ||
+          v.group !== nextGroup ||
+          v.roundEntryId !== target.entry.id ||
+          (nextJobId && v.jobId !== nextJobId)
         ) {
-          const patch: Record<string, any> = {
-            order: targetOrder,
-            group: targetGroup,
-            roundEntryId: matched.entry.id,
+          const patch: Record<string, unknown> = {
+            order: nextOrder,
+            group: nextGroup,
+            roundEntryId: target.entry.id,
           };
-          if (targetJobId) patch.jobId = targetJobId;
+          if (nextJobId) patch.jobId = nextJobId;
           batch.update(vDoc.ref, patch);
-          opCount++;
-          if (opCount >= 400) {
+          count++;
+          if (count >= 400) {
             await batch.commit();
             batch = writeBatch(db);
-            opCount = 0;
+            count = 0;
           }
         }
       }
 
-      if (opCount > 0) {
+      if (count > 0) {
         await batch.commit();
       }
     })
   );
 }
 
-function toBusinessCleanRecord(
-  id: string,
+function mapVisitToCleanRecord(
+  visitId: string,
   dayId: string,
   date: string,
   roundId: RoundId | undefined,
-  v: Visit
+  v: Visit,
+  dayData?: Day
 ): BusinessCleanRecord {
+  const contractorEmail = dayData?.contractorEmail || v.contractorEmail;
+  const contractorName = dayData?.contractorName;
   return {
-    id,
+    id: visitId,
     dayId,
     date,
     roundId,
@@ -1218,20 +1479,27 @@ function toBusinessCleanRecord(
     notDoneReason: v.notDoneReason,
     price: v.price ?? 0,
     amount: v.amount ?? 0,
-    payment: v.payment || 'cash',
+    payment: (v.payment as PaymentType) || 'cash',
     paid: v.paid,
     paidAt: v.paidAt,
     unpaid: v.unpaid,
-    isExtra: !!v.isExtra,
+    solvedAt: v.solvedAt,
+    solvedFromUnpaid: v.solvedFromUnpaid,
+    followUp: v.followUp,
+    noteId: v.noteId,
+    isExtra: Boolean(v.isExtra),
     note: v.note,
     docType: v.docType,
     docNumber: v.docNumber,
     emailStatus: v.emailStatus,
     updatedBy: v.updatedBy,
     updatedAt: v.updatedAt,
+    doneAt: v.doneAt,
     group: v.group,
     frequency: v.frequency,
     jobDescription: v.jobDescription,
+    ...(contractorEmail ? { contractorEmail } : {}),
+    ...(contractorName ? { contractorName } : {}),
   };
 }
 
@@ -1240,35 +1508,41 @@ export async function listBusinessCleanHistory(
 ): Promise<BusinessCleanRecord[]> {
   if (!businessId) return [];
 
-  // Attempt 1: collectionGroup query (fastest single-roundtrip)
   try {
-    const visitsCol = collectionGroup(db, 'visits');
-    const q = query(visitsCol, where('businessId', '==', businessId));
-    const snap = await getDocs(q);
+    const cg = collectionGroup(db, 'visits');
+    if (cg) {
+      const q = query(cg, where('businessId', '==', businessId));
+      const snap = await getDocs(q);
+      const dayIds = snap.docs
+        .map((d) => d.ref.parent.parent?.id)
+        .filter((id): id is string => Boolean(id));
+      const dayMap = dayIds.length > 0 ? await fetchDaysByIds(dayIds) : new Map<string, Day>();
 
-    const records: BusinessCleanRecord[] = [];
-    for (const d of snap.docs) {
-      const v = d.data() as Visit;
-      const dayRef = d.ref.parent.parent;
-      const dayId = dayRef ? dayRef.id : '';
-      let date = '';
-      let roundId: RoundId | undefined = undefined;
-      if (dayId) {
-        const parts = dayId.split('_');
-        date = parts[0] || '';
-        roundId = (parts[1] as RoundId) || undefined;
+      const records: BusinessCleanRecord[] = [];
+      for (const vDoc of snap.docs) {
+        const v = vDoc.data() as Visit;
+        const dayDocRef = vDoc.ref.parent.parent;
+        const dayId = dayDocRef ? dayDocRef.id : '';
+        const dayData = dayId ? dayMap.get(dayId) : undefined;
+        let date = dayData?.date || '';
+        let roundId: RoundId | undefined = dayData?.roundId;
+
+        if (dayId && (!date || !roundId)) {
+          const parts = dayId.split('_');
+          if (!date) date = parts[0] || '';
+          if (!roundId) roundId = (parts[1] as RoundId) || undefined;
+        }
+
+        records.push(mapVisitToCleanRecord(vDoc.id, dayId, date, roundId, v, dayData));
       }
 
-      records.push(toBusinessCleanRecord(d.id, dayId, date, roundId, v));
+      records.sort((a, b) => {
+        const dateCmp = (b.date || '').localeCompare(a.date || '');
+        if (dateCmp !== 0) return dateCmp;
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
+      return records;
     }
-
-    records.sort((a, b) => {
-      const dateCmp = (b.date || '').localeCompare(a.date || '');
-      if (dateCmp !== 0) return dateCmp;
-      return (b.updatedAt || 0) - (a.updatedAt || 0);
-    });
-
-    return records;
   } catch (err) {
     console.warn(
       'collectionGroup query for visits failed (index may be required in Firebase console). Falling back to scanning days:',
@@ -1276,38 +1550,32 @@ export async function listBusinessCleanHistory(
     );
   }
 
-  // Attempt 2 (Fallback): Query days and fetch matching visits for this businessId
   try {
     const daysCol = collection(db, 'days');
     const daysSnap = await getDocs(query(daysCol, orderBy('date', 'desc')));
     const records: BusinessCleanRecord[] = [];
 
-    const promises = daysSnap.docs.map(async (dayDoc) => {
-      const dayData = dayDoc.data() as Day;
-      const dayDate = dayData.date || dayDoc.id.split('_')[0] || '';
-      const dayRound = dayData.roundId || (dayDoc.id.split('_')[1] as RoundId);
-
-      const visitsSnap = await getDocs(
-        query(
-          collection(db, 'days', dayDoc.id, 'visits'),
-          where('businessId', '==', businessId)
-        )
-      );
-
-      return visitsSnap.docs.map((vDoc) =>
-        toBusinessCleanRecord(
+    const perDayPromises = daysSnap.docs.map(async (dDoc) => {
+      const dayData = dDoc.data() as Omit<Day, 'id'>;
+      const date = dayData.date || dDoc.id.split('_')[0] || '';
+      const roundId = dayData.roundId || (dDoc.id.split('_')[1] as RoundId | undefined);
+      const vCol = collection(db, 'days', dDoc.id, 'visits');
+      const vSnap = await getDocs(query(vCol, where('businessId', '==', businessId)));
+      return vSnap.docs.map((vDoc) =>
+        mapVisitToCleanRecord(
           vDoc.id,
-          dayDoc.id,
-          dayDate,
-          dayRound,
-          vDoc.data() as Visit
+          dDoc.id,
+          date,
+          roundId,
+          vDoc.data() as Visit,
+          { id: dDoc.id, ...dayData }
         )
       );
     });
 
-    const results = await Promise.all(promises);
-    for (const list of results) {
-      records.push(...list);
+    const resolvedPerDay = await Promise.all(perDayPromises);
+    for (const dayRecords of resolvedPerDay) {
+      records.push(...dayRecords);
     }
 
     records.sort((a, b) => {
@@ -1325,21 +1593,17 @@ export async function listBusinessCleanHistory(
 
 export async function syncOpenDaysForBusinessStatus(
   businessId: string,
-  status: BusinessStatus
+  nextStatus: BusinessStatus
 ): Promise<void> {
-  const daysSnap = await getDocs(
-    query(collection(db, 'days'), where('closed', '==', false))
-  );
+  const daysSnap = await getDocs(query(collection(db, 'days'), where('closed', '==', false)));
   if (daysSnap.empty) return;
 
-  if (status === 'paused' || status === 'removed') {
+  if (nextStatus === 'paused' || nextStatus === 'removed') {
     await Promise.all(
-      daysSnap.docs.map(async (dayDoc) => {
-        const visitsCol = collection(db, 'days', dayDoc.id, 'visits');
-        const bizVisitsSnap = await getDocs(
-          query(visitsCol, where('businessId', '==', businessId))
-        );
-        const toDelete = bizVisitsSnap.docs.filter((vDoc) => {
+      daysSnap.docs.map(async (dDoc) => {
+        const visitsCol = collection(db, 'days', dDoc.id, 'visits');
+        const snap = await getDocs(query(visitsCol, where('businessId', '==', businessId)));
+        const toDelete = snap.docs.filter((vDoc) => {
           const v = vDoc.data() as Visit;
           return v.status === 'pending' && !v.isExtra;
         });
@@ -1351,7 +1615,7 @@ export async function syncOpenDaysForBusinessStatus(
     return;
   }
 
-  if (status === 'active') {
+  if (nextStatus === 'active') {
     const [busSnap, allEntries] = await Promise.all([
       getDoc(doc(db, 'businesses', businessId)),
       listRoundEntries(),
@@ -1359,51 +1623,49 @@ export async function syncOpenDaysForBusinessStatus(
     const bus = busSnap.exists()
       ? ({ id: busSnap.id, ...(busSnap.data() as Omit<Business, 'id'>) } as Business)
       : undefined;
-    const jobKeyById = assignJobKeys(allEntries);
-    const singleJobKeyByBiz = buildSingleJobKeyMap(allEntries, jobKeyById);
+    const jobKeys = assignJobKeys(allEntries);
+    const uniqueByBiz = buildUniqueJobKeyByBusiness(allEntries, jobKeys);
     const now = Date.now();
     const user = getCurrentUserEmail();
 
     await Promise.all(
-      daysSnap.docs.map(async (dayDoc) => {
-        const dayData = dayDoc.data();
-        const dayRoundId = dayData.roundId as RoundId;
-        const dayDate = (dayData.date as string) || dayDoc.id.split('_')[0];
-        if (!dayRoundId || !dayDate) return;
+      daysSnap.docs.map(async (dDoc) => {
+        const dayData = dDoc.data();
+        const roundId = dayData.roundId as RoundId;
+        const dayDate = (dayData.date as string) || dDoc.id.split('_')[0];
+        if (!roundId || !dayDate) return;
 
-        const dueEntries = selectDueEntries(allEntries, dayRoundId, dayDate)
+        const dueForBiz = selectDueEntries(allEntries, roundId, dayDate)
           .filter((e) => e.businessId === businessId)
           .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
-        if (dueEntries.length === 0) return;
+        if (dueForBiz.length === 0) return;
 
-        const visitsCol = collection(db, 'days', dayDoc.id, 'visits');
-        const visitsSnap = await getDocs(visitsCol);
+        const visitsCol = collection(db, 'days', dDoc.id, 'visits');
+        const existingVisits = await getDocs(visitsCol);
+        const presentEntryIds = new Set<string>();
+        const presentJobKeys = new Set<string>();
 
-        const existingEntryIds = new Set<string>();
-        const existingJobKeys = new Set<string>();
-        for (const vDoc of visitsSnap.docs) {
+        for (const vDoc of existingVisits.docs) {
           const v = vDoc.data() as Visit;
           if (v.isExtra) continue;
-          if (v.roundEntryId) existingEntryIds.add(v.roundEntryId);
-          const jk = resolveVisitJobKey(v, jobKeyById, singleJobKeyByBiz);
-          if (jk) existingJobKeys.add(jk);
+          if (v.roundEntryId) presentEntryIds.add(v.roundEntryId);
+          const resolvedKey = resolveVisitJobKey(v, jobKeys, uniqueByBiz);
+          if (resolvedKey) presentJobKeys.add(resolvedKey);
         }
 
-        for (let idx = 0; idx < dueEntries.length; idx++) {
-          const entry = dueEntries[idx];
-          const jk = jobKeyById.get(entry.id) || entry.id;
-          if (existingEntryIds.has(entry.id) || existingJobKeys.has(jk)) {
-            continue;
-          }
+        for (let i = 0; i < dueForBiz.length; i++) {
+          const entry = dueForBiz[i];
+          const key = jobKeys.get(entry.id) || entry.id;
+          if (presentEntryIds.has(entry.id) || presentJobKeys.has(key)) continue;
 
-          const newRef = doc(visitsCol);
+          const visitRef = doc(visitsCol);
           const visitData: Omit<Visit, 'id'> = {
             roundEntryId: entry.id,
             businessId: entry.businessId,
             ...(entry.jobId ? { jobId: entry.jobId } : {}),
             name: bus?.name || entry.jobDescription || 'Unknown',
             jobDescription: entry.jobDescription || '',
-            order: entry.order ?? idx,
+            order: entry.order ?? i,
             group: entry.group ?? '',
             price: entry.price ?? 0,
             amount: entry.price ?? 0,
@@ -1413,14 +1675,15 @@ export async function syncOpenDaysForBusinessStatus(
             frequency: entry.frequency || '',
             updatedBy: user,
             updatedAt: now,
+            ...(dayData.contractorEmail
+              ? { contractorEmail: normalizeEmail(dayData.contractorEmail) }
+              : {}),
           };
-          await setDoc(newRef, visitData);
-          existingEntryIds.add(entry.id);
-          existingJobKeys.add(jk);
+          await setDoc(visitRef, visitData);
+          presentEntryIds.add(entry.id);
+          presentJobKeys.add(key);
         }
       })
     );
   }
 }
-
-

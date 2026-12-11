@@ -5,7 +5,7 @@ export const NavBar: React.FC = () => {
   return (
     <nav className="nav-bar">
       <NavLink to="/" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-        Today's Run
+        Today&apos;s Run
       </NavLink>
       <NavLink to="/pending" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
         Pending

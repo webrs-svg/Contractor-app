@@ -7,20 +7,32 @@ export interface DayExportData {
   visits: Visit[];
 }
 
+export interface ExportContractorResolver {
+  getContractorName?: (day: Day) => string;
+}
+
+function resolveExportContractorName(day: Day, resolver?: ExportContractorResolver): string {
+  if (resolver?.getContractorName) {
+    return resolver.getContractorName(day);
+  }
+  return day.contractorName || day.contractorEmail || 'Default';
+}
+
 /**
- * Creates an XLSX WorkBook for monthly reporting.
- * Includes 'Daily Totals', 'All Visits', and 'Account Invoices' sheets.
+ * Creates an XLSX WorkBook with Daily Totals, All Visits, Account Invoices,
+ * and (when multi-contractor) Contractor Summary sheets.
  */
 export function createMonthlyWorkbook(
-  daysData: DayExportData[],
-  share: number = 0.4
+  daysWithVisits: DayExportData[],
+  share: number | ((day: Day) => number) = 0.4,
+  contractorResolver?: ExportContractorResolver
 ): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
 
-  // 1. Daily Totals Sheet
   const dailyHeaders = [
     'Date',
     'Round',
+    'Contractor',
     'Closed',
     'Jobs Done',
     'Total Jobs',
@@ -31,6 +43,7 @@ export function createMonthlyWorkbook(
     'Cheque ($)',
     'Bank Total ($)',
     'Day Total ($)',
+    'Share (%)',
     'Contractor Share ($)',
     'Banked ($)',
     'Banked Difference ($)',
@@ -50,9 +63,24 @@ export function createMonthlyWorkbook(
   let sumTotalJobs = 0;
 
   const dailyRows: (string | number)[][] = [];
+  const byContractor = new Map<
+    string,
+    {
+      name: string;
+      runs: number;
+      jobsDone: number;
+      cash: number;
+      bank: number;
+      total: number;
+      payout: number;
+    }
+  >();
 
-  for (const { day, visits } of daysData) {
-    const dt = dayTotals(visits, share, day.bankedAmount);
+  for (const { day, visits } of daysWithVisits) {
+    const dayShare = typeof share === 'function' ? share(day) : share;
+    const sharePct = Math.round(dayShare * 100);
+    const contractorName = resolveExportContractorName(day, contractorResolver);
+    const dt = dayTotals(visits, dayShare, day.bankedAmount);
     const jobsDone = visits.filter((v) => v.status === 'done').length;
     const totalJobs = visits.length;
 
@@ -70,9 +98,30 @@ export function createMonthlyWorkbook(
       sumBanked += day.bankedAmount;
     }
 
+    const existing = byContractor.get(contractorName);
+    if (existing) {
+      existing.runs += 1;
+      existing.jobsDone += jobsDone;
+      existing.cash += dt.cash;
+      existing.bank += dt.bank;
+      existing.total += dt.total;
+      existing.payout += dt.contractorShare;
+    } else {
+      byContractor.set(contractorName, {
+        name: contractorName,
+        runs: 1,
+        jobsDone,
+        cash: dt.cash,
+        bank: dt.bank,
+        total: dt.total,
+        payout: dt.contractorShare,
+      });
+    }
+
     dailyRows.push([
       day.date,
       day.roundId,
+      contractorName,
       day.closed ? 'Yes' : 'No',
       jobsDone,
       totalJobs,
@@ -83,6 +132,7 @@ export function createMonthlyWorkbook(
       dt.bankBreakdown.cheque,
       dt.bank,
       dt.total,
+      `${sharePct}%`,
       dt.contractorShare,
       day.bankedAmount != null ? day.bankedAmount : '',
       dt.bankedDifference != null ? dt.bankedDifference : '',
@@ -90,9 +140,9 @@ export function createMonthlyWorkbook(
     ]);
   }
 
-  // Summary row
-  const summaryRow = [
+  const dailyTotalsRow: (string | number)[] = [
     'TOTALS',
+    '',
     '',
     '',
     sumJobsDone,
@@ -104,20 +154,21 @@ export function createMonthlyWorkbook(
     round2(sumCheque),
     round2(sumBank),
     round2(sumTotal),
+    '',
     round2(sumShare),
     round2(sumBanked),
     round2(sumBanked - sumCash),
     '',
   ];
 
-  const dailySheetData = [dailyHeaders, ...dailyRows, summaryRow];
-  const dailySheet = XLSX.utils.aoa_to_sheet(dailySheetData);
+  const dailyData = [dailyHeaders, ...dailyRows, dailyTotalsRow];
+  const dailySheet = XLSX.utils.aoa_to_sheet(dailyData);
   XLSX.utils.book_append_sheet(wb, dailySheet, 'Daily Totals');
 
-  // 2. All Visits Sheet
   const visitHeaders = [
     'Date',
     'Round',
+    'Contractor',
     'Business / Job',
     'Group',
     'Order',
@@ -133,11 +184,13 @@ export function createMonthlyWorkbook(
   const visitRows: (string | number)[][] = [];
   const accountRows: (string | number)[][] = [];
 
-  for (const { day, visits } of daysData) {
+  for (const { day, visits } of daysWithVisits) {
+    const contractorName = resolveExportContractorName(day, contractorResolver);
     for (const v of visits) {
       visitRows.push([
         day.date,
         day.roundId,
+        contractorName,
         v.name,
         v.group,
         v.order,
@@ -162,41 +215,57 @@ export function createMonthlyWorkbook(
     }
   }
 
-  const visitsSheet = XLSX.utils.aoa_to_sheet([visitHeaders, ...visitRows]);
-  XLSX.utils.book_append_sheet(wb, visitsSheet, 'All Visits');
+  const visitSheet = XLSX.utils.aoa_to_sheet([visitHeaders, ...visitRows]);
+  XLSX.utils.book_append_sheet(wb, visitSheet, 'All Visits');
 
-  // 3. Account Invoices Sheet
-  const accountHeaders = [
-    'Date',
-    'Round',
-    'Business Name',
-    'Amount ($)',
-    'Notes',
-  ];
+  const accountHeaders = ['Date', 'Round', 'Business Name', 'Amount ($)', 'Notes'];
   const accountSheet = XLSX.utils.aoa_to_sheet([accountHeaders, ...accountRows]);
   XLSX.utils.book_append_sheet(wb, accountSheet, 'Account Invoices');
+
+  if (byContractor.size > 1) {
+    const contractorHeaders = [
+      'Contractor',
+      'Runs',
+      'Jobs Done',
+      'Cash ($)',
+      'Bank ($)',
+      'Gross Total ($)',
+      'Contractor Payout ($)',
+      'Business Share ($)',
+    ];
+    const contractorRows = Array.from(byContractor.values()).map((entry) => {
+      const total = round2(entry.total);
+      const payout = round2(entry.payout);
+      return [
+        entry.name,
+        entry.runs,
+        entry.jobsDone,
+        round2(entry.cash),
+        round2(entry.bank),
+        total,
+        payout,
+        round2(total - payout),
+      ];
+    });
+    const contractorSheet = XLSX.utils.aoa_to_sheet([contractorHeaders, ...contractorRows]);
+    XLSX.utils.book_append_sheet(wb, contractorSheet, 'Contractor Summary');
+  }
 
   return wb;
 }
 
-/**
- * Triggers Excel export for monthly totals and breakdown.
- */
 export function exportMonthlyToExcel(
-  daysData: DayExportData[],
+  daysWithVisits: DayExportData[],
   filename: string = 'monthly-summary.xlsx',
-  share: number = 0.4
+  share: number | ((day: Day) => number) = 0.4,
+  contractorResolver?: ExportContractorResolver
 ): void {
-  const wb = createMonthlyWorkbook(daysData, share);
+  const wb = createMonthlyWorkbook(daysWithVisits, share, contractorResolver);
   XLSX.writeFile(wb, filename);
 }
 
-/**
- * Creates an XLSX WorkBook for business listing export.
- */
 export function createBusinessesWorkbook(businesses: Business[]): XLSX.WorkBook {
   const wb = XLSX.utils.book_new();
-
   const headers = [
     'Name',
     'Suburb',
@@ -231,9 +300,6 @@ export function createBusinessesWorkbook(businesses: Business[]): XLSX.WorkBook 
   return wb;
 }
 
-/**
- * Triggers Excel export for businesses directory.
- */
 export function exportBusinessesToExcel(
   businesses: Business[],
   filename: string = 'businesses.xlsx'
@@ -242,28 +308,24 @@ export function exportBusinessesToExcel(
   XLSX.writeFile(wb, filename);
 }
 
-/**
- * Creates an XLSX WorkBook for a single day run.
- */
 export function createDayWorkbook(
   day: Day,
   visits: Visit[],
-  share: number = 0.4
+  share: number = 0.4,
+  contractorResolver?: ExportContractorResolver
 ): XLSX.WorkBook {
-  return createMonthlyWorkbook([{ day, visits }], share);
+  return createMonthlyWorkbook([{ day, visits }], share, contractorResolver);
 }
 
-/**
- * Triggers Excel export for a single day run.
- */
 export function exportDayToExcel(
   day: Day,
   visits: Visit[],
   filename?: string,
-  share: number = 0.4
+  share: number = 0.4,
+  contractorResolver?: ExportContractorResolver
 ): void {
   const actualFilename = filename || `run-${day.date}-${day.roundId}.xlsx`;
-  const wb = createDayWorkbook(day, visits, share);
+  const wb = createDayWorkbook(day, visits, share, contractorResolver);
   XLSX.writeFile(wb, actualFilename);
 }
 

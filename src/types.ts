@@ -63,10 +63,26 @@ export interface Day {
   roundId: RoundId;
   bankedAmount?: number;
   bankedNote?: string;
+  bankedBy?: string;
+  bankedAt?: number;
   closed: boolean;
+  startedAt?: number;
+  closedAt?: number;
+  contractorEmail?: string;
+  contractorName?: string;
+  contractorShare?: number;
 }
 
 export type DocType = 'invoice' | 'receipt';
+
+export type VisitEditSource = 'run' | 'summary' | 'pending' | 'notes' | 'history';
+
+export interface VisitEditEntry {
+  at: number;
+  by: string;
+  source: VisitEditSource;
+  changes: string[];
+}
 
 export interface Visit {
   id: string;
@@ -84,8 +100,10 @@ export interface Visit {
   payment: PaymentType;
   isExtra: boolean;
   note?: string;
+  noteAuthor?: string;
   updatedBy: string;
   updatedAt: number;
+  doneAt?: number;
   docType?: DocType;
   docNumber?: string;
   emailStatus?: 'sent' | 'error';
@@ -97,10 +115,15 @@ export interface Visit {
   paidAt?: number;
   unpaid?: boolean;
   solvedAt?: number;
+  solvedFromUnpaid?: boolean;
   frequency?: string;
   followUp?: boolean;
   prevLastDoneDate?: string;
   noteId?: string;
+  lastModifiedBy?: string;
+  lastModifiedAt?: number;
+  editHistory?: VisitEditEntry[];
+  contractorEmail?: string;
 }
 
 export interface Note {
@@ -113,6 +136,8 @@ export interface Note {
   followUp: boolean;
   resolved: boolean;
   author: string;
+  updatedBy?: string;
+  updatedAt?: number;
 }
 
 export interface InvoiceProfile {
@@ -128,9 +153,37 @@ export interface InvoiceProfile {
   paymentTermsDays: number;
 }
 
+export type UserRole = 'admin' | 'contractor';
+
+export interface LeavePeriod {
+  startDate: string;
+  endDate: string;
+}
+
+export interface RoundAssignment {
+  allRounds: boolean;
+  roundIds: RoundId[];
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface UserAccount {
+  email: string;
+  name: string;
+  role: UserRole;
+  active: boolean;
+  share?: number;
+  roundAssignment?: RoundAssignment;
+  leavePeriod?: LeavePeriod;
+}
+
 export interface Settings {
   contractorShare: number;
   allowedEmails: string[];
+  adminEmails?: string[];
+  users?: UserAccount[];
+  legacyContractorEmail?: string;
+  legacyContractorShare?: number;
   invoiceProfile?: InvoiceProfile;
 }
 
@@ -167,6 +220,10 @@ export interface BusinessCleanRecord {
   paid?: boolean;
   paidAt?: number;
   unpaid?: boolean;
+  solvedAt?: number;
+  solvedFromUnpaid?: boolean;
+  followUp?: boolean;
+  noteId?: string;
   isExtra: boolean;
   note?: string;
   docType?: DocType;
@@ -174,7 +231,10 @@ export interface BusinessCleanRecord {
   emailStatus?: 'sent' | 'error';
   updatedBy?: string;
   updatedAt?: number;
+  doneAt?: number;
   group?: string;
   frequency?: string;
   jobDescription?: string;
+  contractorEmail?: string;
+  contractorName?: string;
 }

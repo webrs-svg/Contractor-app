@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { User, onAuthStateChanged, signOut } from 'firebase/auth';
+import React from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { signOut } from 'firebase/auth';
 import { auth } from './firebase';
-import { getSettings } from './data/api';
+import { UserProvider, useCurrentUser } from './context/UserContext';
 import { NavBar } from './components/NavBar';
+import { Login } from './pages/Login';
 import { TodayRun } from './pages/TodayRun';
 import { DaySummary } from './pages/DaySummary';
 import { Businesses } from './pages/Businesses';
@@ -12,49 +13,10 @@ import { Rounds } from './pages/Rounds';
 import { Notes } from './pages/Notes';
 import { Pending } from './pages/Pending';
 import { Monthly } from './pages/Monthly';
-import { SettingsPage } from './pages/Settings';
-import { Login } from './pages/Login';
+import { Settings } from './pages/Settings';
 
-export const App: React.FC = () => {
-  const [user, setUser] = useState<User | null>(null);
-  const [accessState, setAccessState] = useState<'idle' | 'checking' | 'approved' | 'denied'>('idle');
-
-  useEffect(() => {
-    return onAuthStateChanged(auth, (currentUser) => {
-      setUser(currentUser);
-    });
-  }, []);
-
-  const uid = user?.uid ?? null;
-
-  useEffect(() => {
-    if (!uid) {
-      setAccessState('idle');
-      return;
-    }
-
-    let cancelled = false;
-    setAccessState('checking');
-
-    getSettings()
-      .then(() => {
-        if (!cancelled) {
-          setAccessState('approved');
-        }
-      })
-      .catch((err: any) => {
-        if (cancelled) return;
-        if (err?.code === 'permission-denied') {
-          setAccessState('denied');
-        } else {
-          setAccessState('approved');
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [uid]);
+const AppRoutes: React.FC = () => {
+  const { user, setUser, accessState } = useCurrentUser();
 
   return (
     <BrowserRouter>
@@ -79,9 +41,7 @@ export const App: React.FC = () => {
             }}
           >
             <h2 style={{ marginBottom: '0.5rem' }}>Window Cleaning Run</h2>
-            <p style={{ color: 'var(--text-muted)', margin: 0 }}>
-              Checking account access...
-            </p>
+            <p style={{ color: 'var(--text-muted)', margin: 0 }}>Checking account access...</p>
           </div>
         </div>
       ) : user && accessState === 'denied' ? (
@@ -109,7 +69,8 @@ export const App: React.FC = () => {
               Signed in as <strong>{user.email || 'Unknown account'}</strong>.
             </p>
             <p style={{ color: 'var(--text-muted)', marginBottom: '1.5rem' }}>
-              This account is not on the approved users list. Please sign out and sign in with an approved Google account.
+              This account is not active on the approved users list. Please sign out and sign in
+              with an approved Google account.
             </p>
             <button
               type="button"
@@ -135,7 +96,7 @@ export const App: React.FC = () => {
                 <Route path="/notes" element={<Notes />} />
                 <Route path="/pending" element={<Pending />} />
                 <Route path="/monthly" element={<Monthly />} />
-                <Route path="/settings" element={<SettingsPage />} />
+                <Route path="/settings" element={<Settings />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </>
             ) : (
@@ -145,5 +106,13 @@ export const App: React.FC = () => {
         </>
       )}
     </BrowserRouter>
+  );
+};
+
+export const App: React.FC = () => {
+  return (
+    <UserProvider>
+      <AppRoutes />
+    </UserProvider>
   );
 };

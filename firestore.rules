@@ -1,4 +1,64 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following Firestore structure:
+//
+// Document: config/settings
+// Fields:
+//   - contractorShare: number (default contractor share 0..1)
+//   - allowedEmails: list<string> (active approved user emails)
+//   - adminEmails: list<string> (optional, active admin emails)
+//   - users: list<map> (optional, user profiles: email, name, role, share?, active?)
+//   - legacyContractorEmail: string (optional)
+//   - legacyContractorShare: number (optional)
+//   - invoiceProfile: map (optional, seller/invoice metadata)
+//
+// Document: config/counters
+// Fields:
+//   - invoice: number (optional, auto-increment counter)
+//   - receipt: number (optional, auto-increment counter)
+//
+// Document: config/gmailAuth
+// Fields:
+//   - accessToken: string (optional)
+//   - refreshToken: string (optional)
+//   - expiresAt: number (optional)
+//   - email: string (optional)
+//   - updatedAt: number (optional)
+//
+// Collection: businesses/{businessId}
+// Fields:
+//   - name: string, suburb: string, street?, address?, defaultPayment, accountCycle?,
+//     accessInfo?, contacts?, email?, permanentNotes?, status, statusNote?, updatedAt, updatedBy
+//
+// Collection: rounds/{roundId}
+// Fields:
+//   - name: string, weekday: string, week: number, startNote?
+//
+// Collection: roundEntries/{entryId}
+// Fields:
+//   - businessId, jobId?, roundId, order, group, jobDescription, extraInfo?,
+//     frequency, irregular, price, priceHistory, lastDoneDate?, active
+//
+// Collection: days/{dayId} (+ subcollection visits/{visitId})
+// Fields:
+//   - date, roundId, contractorEmail?, contractorName?, contractorShare?,
+//     bankedAmount?, bankedNote?, bankedBy?, bankedAt?, closed, startedAt?, closedAt?
+//
+// Collection: notes/{noteId}
+// Fields:
+//   - businessId?, dayId?, visitId?, date, text, followUp, resolved, author, updatedBy?, updatedAt?
+//
+// Collection: userProfiles/{email}
+// Fields:
+//   - name: string (required, 1..80 chars) - display name for the user
+//   - updatedAt: number (optional, epoch ms) - last profile update timestamp
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAuthenticated() {
@@ -6,19 +66,83 @@ service cloud.firestore {
     }
 
     function isApproved() {
-      return isAuthenticated() && (
+      return isAuthenticated() && 'email' in request.auth.token && (
         request.auth.token.email == "suttonswindowcleaning@gmail.com" ||
         request.auth.token.email == "sttnwndwcleaning@gmail.com" ||
         request.auth.token.email == "webertyrodrigues@outlook.com" ||
         (
           exists(/databases/$(database)/documents/config/settings) &&
+          'allowedEmails' in get(/databases/$(database)/documents/config/settings).data &&
+          get(/databases/$(database)/documents/config/settings).data.allowedEmails is list &&
           request.auth.token.email in get(/databases/$(database)/documents/config/settings).data.allowedEmails
         )
       );
     }
 
-    match /{document=**} {
+    function isAdmin() {
+      return isAuthenticated() && 'email' in request.auth.token && (
+        request.auth.token.email == "suttonswindowcleaning@gmail.com" ||
+        request.auth.token.email == "sttnwndwcleaning@gmail.com" ||
+        (
+          exists(/databases/$(database)/documents/config/settings) &&
+          'adminEmails' in get(/databases/$(database)/documents/config/settings).data &&
+          get(/databases/$(database)/documents/config/settings).data.adminEmails is list &&
+          request.auth.token.email in get(/databases/$(database)/documents/config/settings).data.adminEmails
+        )
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasOnly(['name', 'updatedAt']) &&
+        'name' in data &&
+        data.name is string &&
+        data.name.size() >= 1 &&
+        data.name.size() <= 80 &&
+        (!('updatedAt' in data) || data.updatedAt is number);
+    }
+
+    match /config/settings {
+      allow read: if isApproved();
+      allow write: if isAdmin();
+    }
+
+    match /config/counters {
       allow read, write: if isApproved();
+    }
+
+    match /config/gmailAuth {
+      allow read, write: if isApproved();
+    }
+
+    match /businesses/{doc=**} {
+      allow read, write: if isApproved();
+    }
+
+    match /rounds/{doc=**} {
+      allow read, write: if isApproved();
+    }
+
+    match /roundEntries/{doc=**} {
+      allow read, write: if isApproved();
+    }
+
+    match /days/{doc=**} {
+      allow read, write: if isApproved();
+    }
+
+    match /{path=**}/visits/{visitId} {
+      allow read: if isApproved();
+    }
+
+    match /notes/{doc=**} {
+      allow read, write: if isApproved();
+    }
+
+    match /userProfiles/{email} {
+      allow read: if isApproved();
+      allow create, update: if (isAdmin() || (isApproved() && request.auth.token.email == email)) &&
+        isValidUserProfile(request.resource.data);
+      allow delete: if isAdmin();
     }
   }
 }

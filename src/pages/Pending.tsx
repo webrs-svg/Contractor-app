@@ -1,49 +1,62 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Day, Visit, Business, InvoiceProfile, Note } from '../types';
+import { useCurrentUser } from '../context/UserContext';
 import {
-  listPendingVisits,
-  listSolvedVisits,
-  markVisitSolved,
-  markVisitUnpaid,
-  listBusinesses,
-  getSettings,
-  viewVisitPdf,
   DEFAULT_INVOICE_PROFILE,
-  PendingVisitItem,
+  listBusinesses,
   listNotes,
-  resolveNote,
-  updateNote,
+  listPendingAndSolvedVisits,
+  markVisitSolvedWithSync,
+  reopenNoteWithSync,
+  reopenVisitWithSync,
+  resolveNoteWithSync,
 } from '../data/api';
+import { viewVisitPdf } from '../data/email';
+import { exportPendingToExcel, PendingExportItem } from '../lib/export';
 import { ROUND_NAMES } from '../lib/rounds';
 import { round2 } from '../lib/totals';
-import { exportPendingToExcel, PendingExportItem } from '../lib/export';
-import '../components/run/run.css';
+import {
+  canUserAccessDay,
+  canUserAccessNote,
+  formatUserDisplayName,
+  getEffectiveUsers,
+  isSoloAdminMode,
+  resolveDayContractorEmail,
+  resolveDayContractorName,
+} from '../lib/users';
+import { isVisitUnpaid } from '../lib/visitSummary';
+import { Business, Day, Note, Visit } from '../types';
+
+export interface PendingItem {
+  day: Day;
+  visit: Visit;
+}
+
+interface PendingToast {
+  message: string;
+  dayId?: string;
+  visitId?: string;
+  noteId?: string;
+}
 
 export const Pending: React.FC = () => {
   const navigate = useNavigate();
+  const { email, isAdmin, settings } = useCurrentUser();
+  const soloMode = useMemo(() => isSoloAdminMode(settings), [settings]);
 
   const [tab, setTab] = useState<'pending' | 'solved'>('pending');
-  const [pendingItems, setPendingItems] = useState<PendingVisitItem[]>([]);
-  const [solvedItems, setSolvedItems] = useState<PendingVisitItem[]>([]);
-  const [notes, setNotes] = useState<Note[]>([]);
+  const [pendingRaw, setPendingRaw] = useState<PendingItem[]>([]);
+  const [solvedRaw, setSolvedRaw] = useState<PendingItem[]>([]);
+  const [followUpNotesRaw, setFollowUpNotesRaw] = useState<Note[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
-  const [settings, setSettings] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Search & Filters
   const [search, setSearch] = useState<string>('');
   const [methodFilter, setMethodFilter] = useState<string>('all');
+  const [contractorFilter, setContractorFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<'dateDesc' | 'dateAsc' | 'amountDesc' | 'name'>('dateDesc');
-
-  // Feedback notification state
-  const [toast, setToast] = useState<{
-    message: string;
-    dayId?: string;
-    visitId?: string;
-    noteId?: string;
-  } | null>(null);
+  const [toast, setToast] = useState<PendingToast | null>(null);
 
   const businessMap = useMemo(() => {
     const map = new Map<string, Business>();
@@ -51,29 +64,26 @@ export const Pending: React.FC = () => {
     return map;
   }, [businesses]);
 
-  const invoiceProfile: InvoiceProfile = useMemo(() => {
-    return settings?.invoiceProfile
-      ? { ...DEFAULT_INVOICE_PROFILE, ...settings.invoiceProfile }
-      : DEFAULT_INVOICE_PROFILE;
+  const invoiceProfile = useMemo(() => {
+    if (settings?.invoiceProfile) {
+      return { ...DEFAULT_INVOICE_PROFILE, ...settings.invoiceProfile };
+    }
+    return DEFAULT_INVOICE_PROFILE;
   }, [settings]);
 
-  // Load pending and solved jobs + follow-up notes
   const loadData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [pending, solved, biz, set, followUpNotes] = await Promise.all([
-        listPendingVisits(),
-        listSolvedVisits(),
+      const [{ pending, solved }, busList, notesList] = await Promise.all([
+        listPendingAndSolvedVisits(),
         listBusinesses(),
-        getSettings(),
         listNotes({ followUpOnly: true }),
       ]);
-      setPendingItems(pending);
-      setSolvedItems(solved);
-      setBusinesses(biz);
-      setSettings(set);
-      setNotes(followUpNotes);
+      setPendingRaw(pending);
+      setSolvedRaw(solved);
+      setBusinesses(busList);
+      setFollowUpNotesRaw(notesList);
     } catch (err: any) {
       console.error('Failed to load pending items:', err);
       setError(err?.message || 'Failed to load pending items');
@@ -84,50 +94,110 @@ export const Pending: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    const handleFocus = () => {
+      loadData();
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      window.removeEventListener('focus', handleFocus);
+    };
   }, []);
 
-  // Split standalone follow-up notes (excluding notes already linked to a visit in pending/solved jobs)
-  const linkedVisitIds = useMemo(() => {
+  const dayContractorMap = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const item of [...pendingRaw, ...solvedRaw]) {
+      map.set(item.day.id, resolveDayContractorEmail(item.day, settings));
+    }
+    return map;
+  }, [pendingRaw, solvedRaw, settings]);
+
+  const visiblePendingVisits = useMemo(() => {
+    const accessible = pendingRaw.filter((item) => canUserAccessDay(email, item.day, settings));
+    if (!isAdmin || contractorFilter === 'all') return accessible;
+    return accessible.filter(
+      (item) => resolveDayContractorEmail(item.day, settings) === contractorFilter
+    );
+  }, [pendingRaw, email, settings, isAdmin, contractorFilter]);
+
+  const visibleSolvedVisits = useMemo(() => {
+    const accessible = solvedRaw.filter((item) => canUserAccessDay(email, item.day, settings));
+    if (!isAdmin || contractorFilter === 'all') return accessible;
+    return accessible.filter(
+      (item) => resolveDayContractorEmail(item.day, settings) === contractorFilter
+    );
+  }, [solvedRaw, email, settings, isAdmin, contractorFilter]);
+
+  const visibleFollowUpNotes = useMemo(() => {
+    const accessible = followUpNotesRaw.filter((n) =>
+      canUserAccessNote(email, n, settings, dayContractorMap)
+    );
+    if (!isAdmin || contractorFilter === 'all') return accessible;
+    return accessible.filter((n) => {
+      if (n.dayId && dayContractorMap.has(n.dayId)) {
+        return dayContractorMap.get(n.dayId) === contractorFilter;
+      }
+      return (n.author || '').toLowerCase() === contractorFilter;
+    });
+  }, [followUpNotesRaw, email, settings, dayContractorMap, isAdmin, contractorFilter]);
+
+  const contractorOptions = useMemo(() => {
+    if (!isAdmin) return [];
+    const map = new Map<string, string>();
+    for (const u of getEffectiveUsers(settings)) {
+      if (u.role === 'contractor') map.set(u.email, u.name);
+    }
+    for (const item of [...pendingRaw, ...solvedRaw]) {
+      const cEmail = resolveDayContractorEmail(item.day, settings);
+      if (!map.has(cEmail)) {
+        map.set(cEmail, resolveDayContractorName(item.day, settings));
+      }
+    }
+    return Array.from(map.entries()).map(([optEmail, name]) => ({
+      email: optEmail,
+      name,
+    }));
+  }, [isAdmin, settings, pendingRaw, solvedRaw]);
+
+  const visitIdsInTab = useMemo(() => {
     const ids = new Set<string>();
-    pendingItems.forEach((i) => ids.add(i.visit.id));
-    solvedItems.forEach((i) => ids.add(i.visit.id));
+    visiblePendingVisits.forEach((p) => ids.add(p.visit.id));
+    visibleSolvedVisits.forEach((p) => ids.add(p.visit.id));
     return ids;
-  }, [pendingItems, solvedItems]);
+  }, [visiblePendingVisits, visibleSolvedVisits]);
 
-  const linkedNoteIds = useMemo(() => {
+  const noteIdsLinkedToVisits = useMemo(() => {
     const ids = new Set<string>();
-    pendingItems.forEach((i) => {
-      if (i.visit.noteId) ids.add(i.visit.noteId);
+    visiblePendingVisits.forEach((p) => {
+      if (p.visit.noteId) ids.add(p.visit.noteId);
     });
-    solvedItems.forEach((i) => {
-      if (i.visit.noteId) ids.add(i.visit.noteId);
+    visibleSolvedVisits.forEach((p) => {
+      if (p.visit.noteId) ids.add(p.visit.noteId);
     });
     return ids;
-  }, [pendingItems, solvedItems]);
+  }, [visiblePendingVisits, visibleSolvedVisits]);
 
-  const standaloneFollowUpNotes = useMemo(() => {
-    return notes.filter((n) => {
-      if (!n.followUp) return false;
-      if (n.visitId && linkedVisitIds.has(n.visitId)) return false;
-      if (linkedNoteIds.has(n.id)) return false;
-      return true;
-    });
-  }, [notes, linkedVisitIds, linkedNoteIds]);
+  const standaloneFollowUpNotes = useMemo(
+    () =>
+      visibleFollowUpNotes.filter(
+        (n) => !(!n.followUp || (n.visitId && visitIdsInTab.has(n.visitId)) || noteIdsLinkedToVisits.has(n.id))
+      ),
+    [visibleFollowUpNotes, visitIdsInTab, noteIdsLinkedToVisits]
+  );
 
-  const pendingNotes = useMemo(
+  const pendingStandaloneNotes = useMemo(
     () => standaloneFollowUpNotes.filter((n) => !n.resolved),
     [standaloneFollowUpNotes]
   );
 
-  const solvedNotes = useMemo(
+  const solvedStandaloneNotes = useMemo(
     () => standaloneFollowUpNotes.filter((n) => n.resolved),
     [standaloneFollowUpNotes]
   );
 
-  // Mark as solved with optimistic update & undo toast
-  const handleSolve = async (item: PendingVisitItem) => {
+  const handleMarkVisitSolved = async (item: PendingItem) => {
     const { day, visit } = item;
     const now = Date.now();
+    const wasUnpaid = isVisitUnpaid(visit);
     const updatedVisit: Visit = {
       ...visit,
       followUp: false,
@@ -135,28 +205,28 @@ export const Pending: React.FC = () => {
       paid: true,
       paidAt: now,
       solvedAt: now,
+      solvedFromUnpaid: wasUnpaid,
     };
 
-    // Optimistically update lists (and linked follow-up note if present)
-    setPendingItems((prev) => prev.filter((i) => !(i.day.id === day.id && i.visit.id === visit.id)));
-    setSolvedItems((prev) => [{ day, visit: updatedVisit }, ...prev]);
-    if (visit.noteId) {
-      setNotes((prev) =>
-        prev.map((n) => (n.id === visit.noteId ? { ...n, resolved: true } : n))
-      );
-    }
+    setPendingRaw((prev) =>
+      prev.filter((p) => !(p.day.id === day.id && p.visit.id === visit.id))
+    );
+    setSolvedRaw((prev) => [{ day, visit: updatedVisit }, ...prev]);
+    setFollowUpNotesRaw((prev) =>
+      prev.map((n) =>
+        n.id === visit.noteId || n.visitId === visit.id ? { ...n, resolved: true } : n
+      )
+    );
 
+    const amt = typeof visit.amount === 'number' ? visit.amount : visit.price;
     setToast({
-      message: `✓ Marked ${visit.name} ($${(typeof visit.amount === 'number' ? visit.amount : visit.price).toFixed(2)}) as Solved!`,
+      message: `✓ Marked ${visit.name} ($${amt.toFixed(2)}) as Solved!`,
       dayId: day.id,
       visitId: visit.id,
     });
 
     try {
-      await markVisitSolved(day.id, visit.id);
-      if (visit.noteId) {
-        await resolveNote(visit.noteId);
-      }
+      await markVisitSolvedWithSync(day.id, visit, 'pending');
     } catch (err: any) {
       console.error('Failed to mark visit as solved:', err);
       alert(`Error saving solved status: ${err?.message || err}`);
@@ -164,30 +234,35 @@ export const Pending: React.FC = () => {
     }
   };
 
-  // Undo / Reopen solved job
-  const handleReopen = async (item: PendingVisitItem) => {
+  const handleReopenVisit = async (item: PendingItem) => {
     const { day, visit } = item;
-    const updatedVisit: Visit = {
+    const restoreUnpaid =
+      visit.solvedFromUnpaid === true ||
+      (visit.solvedFromUnpaid === undefined &&
+        visit.payment !== 'cash' &&
+        visit.payment !== 'prepaid');
+    const reopenedVisit: Visit = {
       ...visit,
       followUp: true,
       solvedAt: undefined,
+      ...(restoreUnpaid ? { unpaid: true, paid: false, paidAt: undefined } : {}),
     };
 
-    // Optimistically update lists (and linked follow-up note if present)
-    setSolvedItems((prev) => prev.filter((i) => !(i.day.id === day.id && i.visit.id === visit.id)));
-    setPendingItems((prev) => [{ day, visit: updatedVisit }, ...prev]);
-    if (visit.noteId) {
-      setNotes((prev) =>
-        prev.map((n) => (n.id === visit.noteId ? { ...n, resolved: false } : n))
-      );
-    }
+    setSolvedRaw((prev) =>
+      prev.filter((p) => !(p.day.id === day.id && p.visit.id === visit.id))
+    );
+    setPendingRaw((prev) => [{ day, visit: reopenedVisit }, ...prev]);
+    setFollowUpNotesRaw((prev) =>
+      prev.map((n) =>
+        n.id === visit.noteId || n.visitId === visit.id
+          ? { ...n, followUp: true, resolved: false }
+          : n
+      )
+    );
     setToast(null);
 
     try {
-      await markVisitUnpaid(day.id, visit.id);
-      if (visit.noteId) {
-        await updateNote(visit.noteId, { resolved: false });
-      }
+      await reopenVisitWithSync(day.id, visit, 'pending');
     } catch (err: any) {
       console.error('Failed to reopen visit:', err);
       alert(`Error updating status: ${err?.message || err}`);
@@ -195,20 +270,18 @@ export const Pending: React.FC = () => {
     }
   };
 
-  // Mark standalone follow-up note as resolved with optimistic update & undo toast
-  const handleResolveNote = async (note: Note) => {
-    setNotes((prev) =>
-      prev.map((n) => (n.id === note.id ? { ...n, resolved: true } : n))
+  const handleResolveNote = async (n: Note) => {
+    setFollowUpNotesRaw((prev) =>
+      prev.map((item) => (item.id === n.id ? { ...item, resolved: true } : item))
     );
-
-    const busName = note.businessId ? businessMap.get(note.businessId)?.name : undefined;
+    const bizName = n.businessId ? businessMap.get(n.businessId)?.name : undefined;
     setToast({
-      message: `✓ Resolved follow-up note${busName ? ` for ${busName}` : ''}!`,
-      noteId: note.id,
+      message: `✓ Resolved follow-up note${bizName ? ` for ${bizName}` : ''}!`,
+      noteId: n.id,
     });
 
     try {
-      await resolveNote(note.id);
+      await resolveNoteWithSync(n, 'pending');
     } catch (err: any) {
       console.error('Failed to resolve note:', err);
       alert(`Error resolving note: ${err?.message || err}`);
@@ -216,15 +289,16 @@ export const Pending: React.FC = () => {
     }
   };
 
-  // Reopen resolved follow-up note with optimistic update
-  const handleReopenNote = async (note: Note) => {
-    setNotes((prev) =>
-      prev.map((n) => (n.id === note.id ? { ...n, resolved: false } : n))
+  const handleReopenNote = async (n: Note) => {
+    setFollowUpNotesRaw((prev) =>
+      prev.map((item) =>
+        item.id === n.id ? { ...item, followUp: true, resolved: false } : item
+      )
     );
     setToast(null);
 
     try {
-      await updateNote(note.id, { resolved: false });
+      await reopenNoteWithSync(n, 'pending');
     } catch (err: any) {
       console.error('Failed to reopen note:', err);
       alert(`Error reopening note: ${err?.message || err}`);
@@ -232,8 +306,7 @@ export const Pending: React.FC = () => {
     }
   };
 
-  // View PDF Invoice/Receipt
-  const handleViewPdf = async (item: PendingVisitItem) => {
+  const handleViewPdf = async (item: PendingItem) => {
     const bus = item.visit.businessId ? businessMap.get(item.visit.businessId) : undefined;
     try {
       await viewVisitPdf(item.day.date, item.visit, bus, invoiceProfile);
@@ -243,80 +316,63 @@ export const Pending: React.FC = () => {
     }
   };
 
-  // Filter & Sort items for the active sub-tab
-  const currentList = tab === 'pending' ? pendingItems : solvedItems;
+  const activeVisits = tab === 'pending' ? visiblePendingVisits : visibleSolvedVisits;
 
-  const filteredItems = useMemo(() => {
-    let result = [...currentList];
-
-    // Method filter
+  const filteredVisits = useMemo(() => {
+    let items = [...activeVisits];
     if (methodFilter !== 'all') {
-      result = result.filter((i) => i.visit.payment === methodFilter);
+      items = items.filter((p) => p.visit.payment === methodFilter);
     }
-
-    // Search query
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      result = result.filter((i) => {
-        const name = (i.visit.name || '').toLowerCase();
-        const bus = i.visit.businessId ? businessMap.get(i.visit.businessId) : undefined;
+      items = items.filter((p) => {
+        const name = (p.visit.name || '').toLowerCase();
+        const bus = p.visit.businessId ? businessMap.get(p.visit.businessId) : undefined;
         const suburb = (bus?.suburb || '').toLowerCase();
-        const note = (i.visit.note || '').toLowerCase();
-        const doc = (i.visit.docNumber || '').toLowerCase();
-        return name.includes(q) || suburb.includes(q) || note.includes(q) || doc.includes(q);
+        const note = (p.visit.note || '').toLowerCase();
+        const docNum = (p.visit.docNumber || '').toLowerCase();
+        return name.includes(q) || suburb.includes(q) || note.includes(q) || docNum.includes(q);
       });
     }
 
-    // Sorting
-    result.sort((a, b) => {
-      if (sortBy === 'dateDesc') {
-        return b.day.date.localeCompare(a.day.date);
-      }
-      if (sortBy === 'dateAsc') {
-        return a.day.date.localeCompare(b.day.date);
-      }
+    items.sort((a, b) => {
+      if (sortBy === 'dateDesc') return b.day.date.localeCompare(a.day.date);
+      if (sortBy === 'dateAsc') return a.day.date.localeCompare(b.day.date);
       if (sortBy === 'amountDesc') {
         const amtA = typeof a.visit.amount === 'number' ? a.visit.amount : a.visit.price;
         const amtB = typeof b.visit.amount === 'number' ? b.visit.amount : b.visit.price;
         return amtB - amtA;
       }
-      if (sortBy === 'name') {
-        return a.visit.name.localeCompare(b.visit.name);
-      }
+      if (sortBy === 'name') return a.visit.name.localeCompare(b.visit.name);
       return 0;
     });
 
-    return result;
-  }, [currentList, methodFilter, search, sortBy, businessMap]);
+    return items;
+  }, [activeVisits, methodFilter, search, sortBy, businessMap]);
 
-  // Filter & Sort follow-up notes for the active sub-tab
   const filteredNotes = useMemo(() => {
-    const currentNotes = tab === 'pending' ? pendingNotes : solvedNotes;
-    let result = [...currentNotes];
-
+    let notes = [...(tab === 'pending' ? pendingStandaloneNotes : solvedStandaloneNotes)];
     if (search.trim()) {
       const q = search.trim().toLowerCase();
-      result = result.filter((n) => {
+      notes = notes.filter((n) => {
         const bus = n.businessId ? businessMap.get(n.businessId) : undefined;
-        const busName = (bus?.name || '').toLowerCase();
+        const bizName = (bus?.name || '').toLowerCase();
         const suburb = (bus?.suburb || '').toLowerCase();
         const text = (n.text || '').toLowerCase();
         const author = (n.author || '').toLowerCase();
-        const date = (n.date || '').toLowerCase();
+        const dt = (n.date || '').toLowerCase();
         return (
-          busName.includes(q) ||
+          bizName.includes(q) ||
           suburb.includes(q) ||
           text.includes(q) ||
           author.includes(q) ||
-          date.includes(q)
+          dt.includes(q)
         );
       });
     }
 
-    result.sort((a, b) => {
-      if (sortBy === 'dateAsc') {
-        return (a.date || '').localeCompare(b.date || '');
-      }
+    notes.sort((a, b) => {
+      if (sortBy === 'dateAsc') return (a.date || '').localeCompare(b.date || '');
       if (sortBy === 'name') {
         const nameA = (a.businessId ? businessMap.get(a.businessId)?.name : '') || '';
         const nameB = (b.businessId ? businessMap.get(b.businessId)?.name : '') || '';
@@ -325,35 +381,30 @@ export const Pending: React.FC = () => {
       return (b.date || '').localeCompare(a.date || '');
     });
 
-    return result;
-  }, [tab, pendingNotes, solvedNotes, search, sortBy, businessMap]);
+    return notes;
+  }, [tab, pendingStandaloneNotes, solvedStandaloneNotes, search, sortBy, businessMap]);
 
-  const isVisitUnpaid = (v: Visit) =>
-    v.unpaid === true || (v.paid === false && v.status === 'done');
-
-  // Overall metric totals for pending unpaid jobs
-  const pendingTotal = useMemo(() => {
-    let total = 0;
-    pendingItems.forEach((i) => {
-      if (isVisitUnpaid(i.visit)) {
-        total += typeof i.visit.amount === 'number' ? i.visit.amount : i.visit.price;
+  const pendingUnpaidTotal = useMemo(() => {
+    let sum = 0;
+    visiblePendingVisits.forEach((p) => {
+      if (isVisitUnpaid(p.visit)) {
+        sum += typeof p.visit.amount === 'number' ? p.visit.amount : p.visit.price;
       }
     });
-    return round2(total);
-  }, [pendingItems]);
+    return round2(sum);
+  }, [visiblePendingVisits]);
 
   const solvedTotal = useMemo(() => {
-    let total = 0;
-    solvedItems.forEach((i) => {
-      total += typeof i.visit.amount === 'number' ? i.visit.amount : i.visit.price;
+    let sum = 0;
+    visibleSolvedVisits.forEach((p) => {
+      sum += typeof p.visit.amount === 'number' ? p.visit.amount : p.visit.price;
     });
-    return round2(total);
-  }, [solvedItems]);
+    return round2(sum);
+  }, [visibleSolvedVisits]);
 
-  // Excel Export
   const handleExport = () => {
     try {
-      const exportRows: PendingExportItem[] = filteredItems.map(({ day, visit }) => {
+      const exportRows: PendingExportItem[] = filteredVisits.map(({ day, visit }) => {
         const bus = visit.businessId ? businessMap.get(visit.businessId) : undefined;
         const amt = typeof visit.amount === 'number' ? visit.amount : visit.price;
         return {
@@ -369,9 +420,10 @@ export const Pending: React.FC = () => {
           solvedAt: visit.solvedAt ? new Date(visit.solvedAt).toLocaleDateString() : '',
         };
       });
-
-      const filename = tab === 'pending' ? 'pending-unpaid-jobs.xlsx' : 'solved-jobs.xlsx';
-      exportPendingToExcel(exportRows, filename);
+      exportPendingToExcel(
+        exportRows,
+        tab === 'pending' ? 'pending-unpaid-jobs.xlsx' : 'solved-jobs.xlsx'
+      );
     } catch (err: any) {
       console.error('Export failed:', err);
       alert(`Export failed: ${err?.message || err}`);
@@ -380,7 +432,6 @@ export const Pending: React.FC = () => {
 
   return (
     <div className="container" style={{ maxWidth: '950px', paddingBottom: '4rem' }}>
-      {/* Top Header */}
       <div
         style={{
           display: 'flex',
@@ -392,7 +443,16 @@ export const Pending: React.FC = () => {
         }}
       >
         <div>
-          <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <h2
+            style={{
+              fontSize: '1.75rem',
+              fontWeight: 700,
+              margin: 0,
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+            }}
+          >
             <span>⏳</span> Pending Jobs &amp; Follow-ups
           </h2>
           <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
@@ -411,20 +471,19 @@ export const Pending: React.FC = () => {
           >
             ↻ Refresh
           </button>
-
           <button
             type="button"
             className="btn btn-success"
             onClick={handleExport}
-            disabled={filteredItems.length === 0}
+            disabled={filteredVisits.length === 0}
             style={{ padding: '0.45rem 0.9rem', fontSize: '0.9rem' }}
           >
-            📥 Export Jobs ({filteredItems.length})
+            📥 Export Jobs ({filteredVisits.length})
           </button>
         </div>
       </div>
 
-      {/* Undo Toast Notification */}
+      {/* Undo Toast */}
       {toast && (
         <div
           style={{
@@ -443,7 +502,7 @@ export const Pending: React.FC = () => {
         >
           <span style={{ fontWeight: 600, fontSize: '0.92rem' }}>{toast.message}</span>
           <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-            {((toast.dayId && toast.visitId) || toast.noteId) && (
+            {(toast.dayId && toast.visitId) || toast.noteId ? (
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -455,19 +514,19 @@ export const Pending: React.FC = () => {
                 }}
                 onClick={() => {
                   if (toast.dayId && toast.visitId) {
-                    const target = solvedItems.find(
-                      (i) => i.day.id === toast.dayId && i.visit.id === toast.visitId
+                    const match = visibleSolvedVisits.find(
+                      (p) => p.day.id === toast.dayId && p.visit.id === toast.visitId
                     );
-                    if (target) handleReopen(target);
+                    if (match) handleReopenVisit(match);
                   } else if (toast.noteId) {
-                    const targetNote = notes.find((n) => n.id === toast.noteId);
-                    if (targetNote) handleReopenNote(targetNote);
+                    const matchNote = visibleFollowUpNotes.find((n) => n.id === toast.noteId);
+                    if (matchNote) handleReopenNote(matchNote);
                   }
                 }}
               >
                 ↩ Undo
               </button>
-            )}
+            ) : null}
             <button
               type="button"
               style={{
@@ -489,13 +548,14 @@ export const Pending: React.FC = () => {
 
       {/* Summary Cards */}
       <div className="summary-grid" style={{ marginBottom: '1.25rem' }}>
-        {/* Total Outstanding */}
         <div
           className="summary-card"
           style={{
             borderLeft: '4px solid #f59e0b',
             background:
-              pendingTotal > 0 || pendingItems.length > 0 || pendingNotes.length > 0
+              pendingUnpaidTotal > 0 ||
+              visiblePendingVisits.length > 0 ||
+              pendingStandaloneNotes.length > 0
                 ? '#fffbeb'
                 : '#ffffff',
           }}
@@ -505,35 +565,38 @@ export const Pending: React.FC = () => {
             className="summary-metric-value"
             style={{
               color:
-                pendingTotal > 0 || pendingItems.length > 0 || pendingNotes.length > 0
+                pendingUnpaidTotal > 0 ||
+                visiblePendingVisits.length > 0 ||
+                pendingStandaloneNotes.length > 0
                   ? '#b45309'
                   : '#15803d',
             }}
           >
-            ${pendingTotal.toFixed(2)}
+            ${pendingUnpaidTotal.toFixed(2)}
           </div>
           <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.2rem' }}>
-            {pendingItems.length} {pendingItems.length === 1 ? 'job' : 'jobs'} •{' '}
-            {pendingNotes.length}{' '}
-            {pendingNotes.length === 1 ? 'follow-up note' : 'follow-up notes'} awaiting action
+            {visiblePendingVisits.length}{' '}
+            {visiblePendingVisits.length === 1 ? 'job' : 'jobs'} •{' '}
+            {pendingStandaloneNotes.length}{' '}
+            {pendingStandaloneNotes.length === 1 ? 'follow-up note' : 'follow-up notes'} awaiting
+            action
           </div>
         </div>
 
-        {/* Recently Solved */}
         <div className="summary-card highlight-cash">
           <div className="summary-metric-title">✓ Solved / Resolved</div>
           <div className="summary-metric-value" style={{ color: 'var(--success, #2e7d32)' }}>
             ${solvedTotal.toFixed(2)}
           </div>
           <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.2rem' }}>
-            {solvedItems.length} {solvedItems.length === 1 ? 'job' : 'jobs'} •{' '}
-            {solvedNotes.length}{' '}
-            {solvedNotes.length === 1 ? 'follow-up note' : 'follow-up notes'} completed
+            {visibleSolvedVisits.length}{' '}
+            {visibleSolvedVisits.length === 1 ? 'job' : 'jobs'} • {solvedStandaloneNotes.length}{' '}
+            {solvedStandaloneNotes.length === 1 ? 'follow-up note' : 'follow-up notes'} completed
           </div>
         </div>
       </div>
 
-      {/* Sub-tabs: Pending vs Solved */}
+      {/* Tabs */}
       <div
         style={{
           display: 'flex',
@@ -571,7 +634,7 @@ export const Pending: React.FC = () => {
               fontWeight: 700,
             }}
           >
-            {pendingItems.length + pendingNotes.length}
+            {visiblePendingVisits.length + pendingStandaloneNotes.length}
           </span>
         </button>
 
@@ -604,19 +667,30 @@ export const Pending: React.FC = () => {
               fontWeight: 700,
             }}
           >
-            {solvedItems.length + solvedNotes.length}
+            {visibleSolvedVisits.length + solvedStandaloneNotes.length}
           </span>
         </button>
       </div>
 
-      {/* Search and Filters Card */}
+      {/* Filters */}
       <div className="card" style={{ marginBottom: '1rem', padding: '0.85rem 1rem' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem' }}>
-          {/* Search Box */}
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+            gap: '0.75rem',
+          }}
+        >
           <div>
             <label
               htmlFor="pending-search"
-              style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#64748b', marginBottom: '0.25rem' }}
+              style={{
+                display: 'block',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: '#64748b',
+                marginBottom: '0.25rem',
+              }}
             >
               Search Customer / Suburb / Note / Doc #
             </label>
@@ -631,11 +705,16 @@ export const Pending: React.FC = () => {
             />
           </div>
 
-          {/* Payment Method Filter */}
           <div>
             <label
               htmlFor="pending-method-filter"
-              style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#64748b', marginBottom: '0.25rem' }}
+              style={{
+                display: 'block',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: '#64748b',
+                marginBottom: '0.25rem',
+              }}
             >
               Payment Method
             </label>
@@ -655,11 +734,47 @@ export const Pending: React.FC = () => {
             </select>
           </div>
 
-          {/* Sort By */}
+          {isAdmin && !soloMode && contractorOptions.length > 0 && (
+            <div>
+              <label
+                htmlFor="pending-contractor-filter"
+                style={{
+                  display: 'block',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  color: '#64748b',
+                  marginBottom: '0.25rem',
+                }}
+              >
+                Contractor
+              </label>
+              <select
+                id="pending-contractor-filter"
+                className="run-select"
+                value={contractorFilter}
+                onChange={(e) => setContractorFilter(e.target.value)}
+                style={{ height: '38px', minHeight: '38px', fontSize: '0.9rem' }}
+              >
+                <option value="all">All Contractors</option>
+                {contractorOptions.map((opt) => (
+                  <option key={opt.email} value={opt.email}>
+                    {opt.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div>
             <label
               htmlFor="pending-sort-by"
-              style={{ display: 'block', fontSize: '0.8rem', fontWeight: 600, color: '#64748b', marginBottom: '0.25rem' }}
+              style={{
+                display: 'block',
+                fontSize: '0.8rem',
+                fontWeight: 600,
+                color: '#64748b',
+                marginBottom: '0.25rem',
+              }}
             >
               Sort By
             </label>
@@ -667,7 +782,9 @@ export const Pending: React.FC = () => {
               id="pending-sort-by"
               className="run-select"
               value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
+              onChange={(e) =>
+                setSortBy(e.target.value as 'dateDesc' | 'dateAsc' | 'amountDesc' | 'name')
+              }
               style={{ height: '38px', minHeight: '38px', fontSize: '0.9rem' }}
             >
               <option value="dateDesc">Date (Newest first)</option>
@@ -679,7 +796,7 @@ export const Pending: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Content List / Table */}
+      {/* Content */}
       {loading ? (
         <div className="card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
           <p style={{ fontSize: '1.1rem' }}>Loading pending jobs &amp; follow-up notes...</p>
@@ -696,7 +813,7 @@ export const Pending: React.FC = () => {
         >
           <strong>Error: </strong> {error}
         </div>
-      ) : filteredItems.length === 0 && filteredNotes.length === 0 ? (
+      ) : filteredVisits.length === 0 && filteredNotes.length === 0 ? (
         <div className="card summary-empty-state" style={{ padding: '3rem 1.5rem', textAlign: 'center' }}>
           <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>
             {tab === 'pending' ? '🎉' : '📂'}
@@ -706,15 +823,22 @@ export const Pending: React.FC = () => {
               ? 'All caught up! No pending jobs or follow-up notes.'
               : 'No solved jobs or resolved follow-up notes yet.'}
           </h3>
-          <p style={{ color: '#64748b', fontSize: '0.9rem', maxWidth: '460px', margin: '0 auto' }}>
+          <p
+            style={{
+              color: '#64748b',
+              fontSize: '0.9rem',
+              maxWidth: '460px',
+              margin: '0 auto',
+            }}
+          >
             {tab === 'pending'
-              ? 'Unpaid jobs, follow-up jobs, and follow-up notes from Today\'s Run, Day Summary, or Notes will appear here until marked solved or resolved.'
+              ? "Unpaid jobs, follow-up jobs, and follow-up notes from Today's Run, Day Summary, or Notes will appear here until marked solved or resolved."
               : 'Jobs marked as solved and follow-up notes marked as resolved will be listed here for your records.'}
           </p>
         </div>
       ) : (
         <>
-          {filteredItems.length > 0 && (
+          {filteredVisits.length > 0 && (
             <div
               className="card"
               style={{
@@ -736,7 +860,10 @@ export const Pending: React.FC = () => {
                 }}
               >
                 <div style={{ fontWeight: 600, fontSize: '0.95rem' }}>
-                  💼 {filteredItems.length} {filteredItems.length === 1 ? 'Follow-up / Unpaid Job' : 'Follow-up / Unpaid Jobs'}{' '}
+                  💼 {filteredVisits.length}{' '}
+                  {filteredVisits.length === 1
+                    ? 'Follow-up / Unpaid Job'
+                    : 'Follow-up / Unpaid Jobs'}{' '}
                   {tab === 'pending' ? 'awaiting action' : 'solved'}
                 </div>
                 <div style={{ fontSize: '0.85rem', color: '#64748b' }}>
@@ -750,7 +877,7 @@ export const Pending: React.FC = () => {
                 <table className="summary-table" style={{ margin: 0 }}>
                   <thead>
                     <tr>
-                      <th>Date & Round</th>
+                      <th>Date &amp; Round</th>
                       <th>Customer / Business</th>
                       <th>Method</th>
                       <th>Doc #</th>
@@ -760,11 +887,10 @@ export const Pending: React.FC = () => {
                     </tr>
                   </thead>
                   <tbody>
-                    {filteredItems.map((item) => {
+                    {filteredVisits.map((item) => {
                       const { day, visit } = item;
                       const bus = visit.businessId ? businessMap.get(visit.businessId) : undefined;
-                      const displayAmount =
-                        typeof visit.amount === 'number' ? visit.amount : visit.price;
+                      const amt = typeof visit.amount === 'number' ? visit.amount : visit.price;
 
                       return (
                         <tr
@@ -774,11 +900,10 @@ export const Pending: React.FC = () => {
                             transition: 'background-color 0.2s',
                           }}
                         >
-                          {/* Date & Round Link */}
                           <td style={{ whiteSpace: 'nowrap' }}>
                             <button
                               type="button"
-                              onClick={() => navigate(`/day/${day.id}`)}
+                              onClick={() => navigate(`/day/${day.id}`, { state: { from: 'pending' } })}
                               style={{
                                 background: 'none',
                                 border: 'none',
@@ -797,9 +922,24 @@ export const Pending: React.FC = () => {
                             <div style={{ fontSize: '0.75rem', color: '#64748b' }}>
                               {day.roundId ? ROUND_NAMES[day.roundId] || day.roundId : ''}
                             </div>
+                            {isAdmin && !soloMode && (
+                              <span
+                                style={{
+                                  display: 'inline-block',
+                                  marginTop: '0.2rem',
+                                  padding: '0.1rem 0.45rem',
+                                  borderRadius: '999px',
+                                  backgroundColor: '#ede9fe',
+                                  color: '#5b21b6',
+                                  fontSize: '0.72rem',
+                                  fontWeight: 600,
+                                }}
+                              >
+                                👷 {resolveDayContractorName(day, settings)}
+                              </span>
+                            )}
                           </td>
 
-                          {/* Customer / Business */}
                           <td style={{ fontWeight: 600 }}>
                             {visit.name}
                             {bus?.suburb && (
@@ -833,20 +973,51 @@ export const Pending: React.FC = () => {
                               </span>
                             )}
                             {visit.note && (
-                              <div style={{ fontSize: '0.78rem', color: '#64748b', fontWeight: 400, marginTop: '0.15rem' }}>
+                              <div
+                                style={{
+                                  fontSize: '0.78rem',
+                                  color: '#64748b',
+                                  fontWeight: 400,
+                                  marginTop: '0.15rem',
+                                }}
+                              >
                                 💬 {visit.note}
                               </div>
                             )}
                           </td>
 
-                          {/* Payment Method Badge */}
                           <td>
                             <span className={`badge badge-${visit.payment || 'cash'}`}>
                               {(visit.payment || 'cash').toUpperCase()}
                             </span>
+                            {isVisitUnpaid(visit) ? (
+                              <span
+                                className="badge"
+                                style={{
+                                  marginLeft: '0.3rem',
+                                  background: '#fef3c7',
+                                  color: '#92400e',
+                                  border: '1px solid #fde68a',
+                                  fontWeight: 700,
+                                }}
+                              >
+                                ⚠️ UNPAID
+                              </span>
+                            ) : visit.paid ? (
+                              <span
+                                className="badge"
+                                style={{
+                                  marginLeft: '0.3rem',
+                                  background: '#dcfce7',
+                                  color: '#15803d',
+                                  border: '1px solid #86efac',
+                                }}
+                              >
+                                ✓ PAID
+                              </span>
+                            ) : null}
                           </td>
 
-                          {/* Doc # / PDF */}
                           <td>
                             {visit.docNumber ? (
                               <button
@@ -875,23 +1046,20 @@ export const Pending: React.FC = () => {
                             )}
                           </td>
 
-                          {/* Amount */}
                           <td style={{ textAlign: 'right', fontWeight: 700, fontSize: '0.98rem' }}>
-                            ${displayAmount.toFixed(2)}
+                            ${amt.toFixed(2)}
                           </td>
 
-                          {/* Solved Date if in Solved Tab */}
                           {tab === 'solved' && (
                             <td style={{ fontSize: '0.82rem', color: '#166534', fontWeight: 600 }}>
                               {visit.solvedAt
                                 ? new Date(visit.solvedAt).toLocaleDateString()
                                 : visit.paidAt
-                                ? new Date(visit.paidAt).toLocaleDateString()
-                                : 'Settled'}
+                                  ? new Date(visit.paidAt).toLocaleDateString()
+                                  : 'Settled'}
                             </td>
                           )}
 
-                          {/* Action Button: Solved vs Reopen */}
                           <td style={{ textAlign: 'center' }}>
                             {tab === 'pending' ? (
                               <button
@@ -906,7 +1074,7 @@ export const Pending: React.FC = () => {
                                   background: '#16a34a',
                                   borderColor: '#16a34a',
                                 }}
-                                onClick={() => handleSolve(item)}
+                                onClick={() => handleMarkVisitSolved(item)}
                                 title="Click to mark this job as solved"
                               >
                                 ✓ Mark as Solved
@@ -921,7 +1089,7 @@ export const Pending: React.FC = () => {
                                   minHeight: '32px',
                                   whiteSpace: 'nowrap',
                                 }}
-                                onClick={() => handleReopen(item)}
+                                onClick={() => handleReopenVisit(item)}
                                 title="Click to reopen as pending"
                               >
                                 ↩ Reopen
@@ -962,17 +1130,17 @@ export const Pending: React.FC = () => {
               </div>
 
               <div style={{ display: 'flex', flexDirection: 'column' }}>
-                {filteredNotes.map((note, idx) => {
-                  const bus = note.businessId ? businessMap.get(note.businessId) : undefined;
+                {filteredNotes.map((n, idx) => {
+                  const bus = n.businessId ? businessMap.get(n.businessId) : undefined;
                   const isLast = idx === filteredNotes.length - 1;
-
                   return (
                     <div
-                      key={note.id}
+                      key={n.id}
                       style={{
                         padding: '0.9rem 1rem',
                         backgroundColor: tab === 'solved' ? '#f0fdf4' : '#fffbeb',
-                        borderLeft: tab === 'solved' ? '4px solid #16a34a' : '4px solid #f59e0b',
+                        borderLeft:
+                          tab === 'solved' ? '4px solid #16a34a' : '4px solid #f59e0b',
                         borderBottom: isLast ? 'none' : '1px solid var(--border)',
                         display: 'flex',
                         justifyContent: 'space-between',
@@ -991,10 +1159,12 @@ export const Pending: React.FC = () => {
                             marginBottom: '0.35rem',
                           }}
                         >
-                          {note.dayId ? (
+                          {n.dayId ? (
                             <button
                               type="button"
-                              onClick={() => navigate(`/day/${note.dayId}`)}
+                              onClick={() =>
+                                navigate(`/day/${n.dayId}`, { state: { from: 'pending' } })
+                              }
                               style={{
                                 background: 'none',
                                 border: 'none',
@@ -1007,14 +1177,11 @@ export const Pending: React.FC = () => {
                               }}
                               title="Open Day Summary"
                             >
-                              {note.date}
+                              {n.date}
                             </button>
                           ) : (
-                            <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>
-                              {note.date}
-                            </span>
+                            <span style={{ fontWeight: 700, fontSize: '0.88rem' }}>{n.date}</span>
                           )}
-
                           {bus ? (
                             <span
                               style={{
@@ -1043,14 +1210,12 @@ export const Pending: React.FC = () => {
                               General Follow-up
                             </span>
                           )}
-
-                          {note.author && (
+                          {n.author && (
                             <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                              by {note.author}
+                              by {formatUserDisplayName(n.author, settings)}
                             </span>
                           )}
                         </div>
-
                         <div
                           style={{
                             fontSize: '0.93rem',
@@ -1059,7 +1224,7 @@ export const Pending: React.FC = () => {
                             color: tab === 'solved' ? '#475569' : 'var(--text)',
                           }}
                         >
-                          {note.text}
+                          {n.text}
                         </div>
                       </div>
 
@@ -1077,7 +1242,7 @@ export const Pending: React.FC = () => {
                               background: '#16a34a',
                               borderColor: '#16a34a',
                             }}
-                            onClick={() => handleResolveNote(note)}
+                            onClick={() => handleResolveNote(n)}
                             title="Mark this follow-up note as resolved"
                           >
                             ✓ Mark as Resolved
@@ -1092,7 +1257,7 @@ export const Pending: React.FC = () => {
                               minHeight: '32px',
                               whiteSpace: 'nowrap',
                             }}
-                            onClick={() => handleReopenNote(note)}
+                            onClick={() => handleReopenNote(n)}
                             title="Reopen this follow-up note"
                           >
                             ↩ Reopen

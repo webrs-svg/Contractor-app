@@ -24,6 +24,8 @@ import {
 } from '../lib/rounds';
 import { CleanHistoryView } from '../components/business/CleanHistoryView';
 import { JobScheduleForm } from '../components/business/JobScheduleForm';
+import { useCurrentUser } from '../context/UserContext';
+import { formatUserDisplayName } from '../lib/users';
 
 const ALL_ROUNDS: { id: RoundId; label: string }[] = [
   { id: 'MON1', label: 'MON 1 (Week 1 Monday)' },
@@ -57,6 +59,7 @@ const STATUS_OPTIONS: { value: BusinessStatus; label: string }[] = [
 export const BusinessEdit: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { isAdmin, settings } = useCurrentUser();
   const isNew = !id || id === 'new';
 
   const [form, setForm] = useState<Partial<Business>>({
@@ -959,9 +962,11 @@ export const BusinessEdit: React.FC = () => {
                         ${h.from} → ${h.to}
                       </span>
                     </div>
-                    <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
-                      by {h.by || 'admin'}
-                    </span>
+                    {isAdmin && (
+                      <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
+                        by {formatUserDisplayName(h.by || 'admin', settings)}
+                      </span>
+                    )}
                   </div>
                 ))
               ) : (

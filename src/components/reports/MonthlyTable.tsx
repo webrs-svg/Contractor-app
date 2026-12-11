@@ -3,47 +3,48 @@ import { Link } from 'react-router-dom';
 import { Day, Visit } from '../../types';
 import { DayTotals } from '../../lib/totals';
 
-export interface DayRowData {
+export interface MonthlyTableRow {
   day: Day;
   visits: Visit[];
   totals: DayTotals;
+  contractorName?: string;
+  sharePercent?: number;
+  isOwnerRun?: boolean;
 }
 
-interface MonthlyTableProps {
-  rows: DayRowData[];
+export interface MonthlyTableProps {
+  rows: MonthlyTableRow[];
   contractorSharePercent?: number;
+  showContractorColumn?: boolean;
+  showContractorShare?: boolean;
+  hasMixedShares?: boolean;
   totalCash: number;
   totalBank: number;
   grandTotal: number;
   totalContractorShare: number;
-  onDeleteDay?: (dayId: string, dayDate: string, roundId: string) => void;
+  onDeleteDay?: (dayId: string, date: string, roundId: string) => void;
 }
 
 export const MonthlyTable: React.FC<MonthlyTableProps> = ({
   rows,
   contractorSharePercent = 70,
+  showContractorColumn = false,
+  showContractorShare = true,
+  hasMixedShares = false,
   totalCash,
   totalBank,
   grandTotal,
   totalContractorShare,
   onDeleteDay,
 }) => {
-  const formatCurrency = (val: number) => {
-    return `$${val.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const fmt = (val: number) =>
+    `$${val.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   if (rows.length === 0) {
     return (
-      <div
-        className="card"
-        style={{
-          padding: '2.5rem',
-          textAlign: 'center',
-          color: 'var(--text-muted)',
-        }}
-      >
+      <div className="card" style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
         <p style={{ fontSize: '1.1rem', marginBottom: '0.5rem' }}>No runs recorded for this month.</p>
-        <p style={{ fontSize: '0.9rem' }}>Days will appear here once activity is recorded in Today's Run.</p>
+        <p style={{ fontSize: '0.9rem' }}>Days will appear here once activity is recorded in Today&apos;s Run.</p>
       </div>
     );
   }
@@ -69,20 +70,24 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
             >
               <th style={{ padding: '0.75rem 1rem' }}>Date</th>
               <th style={{ padding: '0.75rem 1rem' }}>Round</th>
+              {showContractorColumn && <th style={{ padding: '0.75rem 1rem' }}>Contractor</th>}
               <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>Cash</th>
               <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>Bank</th>
               <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>Total</th>
-              <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>
-                {contractorSharePercent}% Contractor Share
-              </th>
+              {showContractorShare && (
+                <th style={{ padding: '0.75rem 1rem', textAlign: 'right' }}>
+                  {hasMixedShares ? 'Contractor Share' : `${contractorSharePercent}% Contractor Share`}
+                </th>
+              )}
               <th style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>Status</th>
-              {onDeleteDay && <th style={{ padding: '0.75rem 0.5rem', textAlign: 'center', width: '40px' }}></th>}
+              {onDeleteDay && (
+                <th style={{ padding: '0.75rem 0.5rem', textAlign: 'center', width: '40px' }} />
+              )}
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ day, visits, totals }) => {
-              const completedVisits = visits.filter((v) => v.status === 'done').length;
-
+            {rows.map(({ day, visits, totals, contractorName, sharePercent, isOwnerRun }) => {
+              const doneCount = visits.filter((v) => v.status === 'done').length;
               return (
                 <tr
                   key={day.id}
@@ -94,6 +99,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                   <td style={{ padding: '0.75rem 1rem', whiteSpace: 'nowrap' }}>
                     <Link
                       to={`/day/${day.id}`}
+                      state={{ from: 'monthly' }}
                       style={{
                         color: 'var(--primary)',
                         fontWeight: 600,
@@ -118,6 +124,23 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                       {day.roundId}
                     </span>
                   </td>
+                  {showContractorColumn && (
+                    <td style={{ padding: '0.75rem 1rem', whiteSpace: 'nowrap' }}>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          padding: '0.15rem 0.5rem',
+                          borderRadius: '999px',
+                          backgroundColor: isOwnerRun ? '#e0f2fe' : '#ede9fe',
+                          color: isOwnerRun ? '#0369a1' : '#5b21b6',
+                          fontSize: '0.8rem',
+                          fontWeight: 600,
+                        }}
+                      >
+                        {isOwnerRun ? `👑 ${contractorName || 'Owner'}` : contractorName || 'Default'}
+                      </span>
+                    </td>
+                  )}
                   <td
                     style={{
                       padding: '0.75rem 1rem',
@@ -127,7 +150,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                       fontWeight: totals.cash > 0 ? 600 : 400,
                     }}
                   >
-                    {formatCurrency(totals.cash)}
+                    {fmt(totals.cash)}
                   </td>
                   <td
                     style={{
@@ -138,7 +161,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                       fontWeight: totals.bank > 0 ? 600 : 400,
                     }}
                   >
-                    {formatCurrency(totals.bank)}
+                    {fmt(totals.bank)}
                   </td>
                   <td
                     style={{
@@ -148,19 +171,33 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                       fontWeight: 700,
                     }}
                   >
-                    {formatCurrency(totals.total)}
+                    {fmt(totals.total)}
                   </td>
-                  <td
-                    style={{
-                      padding: '0.75rem 1rem',
-                      textAlign: 'right',
-                      fontVariantNumeric: 'tabular-nums',
-                      fontWeight: 600,
-                      color: '#6a1b9a',
-                    }}
-                  >
-                    {formatCurrency(totals.contractorShare)}
-                  </td>
+                  {showContractorShare && (
+                    <td
+                      style={{
+                        padding: '0.75rem 1rem',
+                        textAlign: 'right',
+                        fontVariantNumeric: 'tabular-nums',
+                        fontWeight: 600,
+                        color: isOwnerRun && sharePercent === 0 ? '#0369a1' : '#6a1b9a',
+                      }}
+                    >
+                      {fmt(totals.contractorShare)}
+                      {(hasMixedShares || showContractorColumn) && sharePercent !== undefined && (
+                        <span
+                          style={{
+                            display: 'block',
+                            fontSize: '0.72rem',
+                            color: 'var(--text-muted)',
+                            fontWeight: 500,
+                          }}
+                        >
+                          {isOwnerRun && sharePercent === 0 ? '100% Business' : `${sharePercent}%`}
+                        </span>
+                      )}
+                    </td>
+                  )}
                   <td style={{ padding: '0.75rem 1rem', textAlign: 'center' }}>
                     <span
                       style={{
@@ -184,7 +221,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                         marginTop: '0.15rem',
                       }}
                     >
-                      {completedVisits}/{visits.length} jobs
+                      {doneCount}/{visits.length} jobs
                     </span>
                   </td>
                   {onDeleteDay && (
@@ -219,7 +256,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                 borderTop: '2px solid var(--border)',
               }}
             >
-              <td style={{ padding: '0.9rem 1rem' }} colSpan={2}>
+              <td style={{ padding: '0.9rem 1rem' }} colSpan={showContractorColumn ? 3 : 2}>
                 MONTH TOTALS ({rows.length} {rows.length === 1 ? 'run' : 'runs'})
               </td>
               <td
@@ -230,7 +267,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                {formatCurrency(totalCash)}
+                {fmt(totalCash)}
               </td>
               <td
                 style={{
@@ -240,7 +277,7 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                {formatCurrency(totalBank)}
+                {fmt(totalBank)}
               </td>
               <td
                 style={{
@@ -250,20 +287,22 @@ export const MonthlyTable: React.FC<MonthlyTableProps> = ({
                   fontVariantNumeric: 'tabular-nums',
                 }}
               >
-                {formatCurrency(grandTotal)}
+                {fmt(grandTotal)}
               </td>
-              <td
-                style={{
-                  padding: '0.9rem 1rem',
-                  textAlign: 'right',
-                  color: '#6a1b9a',
-                  fontVariantNumeric: 'tabular-nums',
-                }}
-              >
-                {formatCurrency(totalContractorShare)}
-              </td>
-              <td style={{ padding: '0.9rem 1rem' }}></td>
-              {onDeleteDay && <td style={{ padding: '0.9rem 0.5rem' }}></td>}
+              {showContractorShare && (
+                <td
+                  style={{
+                    padding: '0.9rem 1rem',
+                    textAlign: 'right',
+                    color: '#6a1b9a',
+                    fontVariantNumeric: 'tabular-nums',
+                  }}
+                >
+                  {fmt(totalContractorShare)}
+                </td>
+              )}
+              <td style={{ padding: '0.9rem 1rem' }} />
+              {onDeleteDay && <td style={{ padding: '0.9rem 0.5rem' }} />}
             </tr>
           </tfoot>
         </table>

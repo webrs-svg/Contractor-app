@@ -1,11 +1,13 @@
 import React from 'react';
 
-interface MonthlySummaryCardsProps {
+export interface MonthlySummaryCardsProps {
   totalCash: number;
   totalBank: number;
   grandTotal: number;
   contractorShare: number;
-  contractorSharePercent?: number; // e.g. 70
+  contractorSharePercent?: number;
+  contractorShareLabel?: string;
+  showContractorShare?: boolean;
   completedJobsCount?: number;
   daysCount?: number;
 }
@@ -16,17 +18,18 @@ export const MonthlySummaryCards: React.FC<MonthlySummaryCardsProps> = ({
   grandTotal,
   contractorShare,
   contractorSharePercent = 70,
+  contractorShareLabel,
+  showContractorShare = true,
   completedJobsCount,
   daysCount,
 }) => {
-  const formatCurrency = (val: number) => {
-    return `$${val.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  };
+  const fmt = (val: number) =>
+    `$${val.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
   const cards = [
     {
       title: 'Total Cash',
-      value: formatCurrency(totalCash),
+      value: fmt(totalCash),
       color: 'var(--success, #2e7d32)',
       bg: '#e8f5e9',
       borderColor: '#c8e6c9',
@@ -34,7 +37,7 @@ export const MonthlySummaryCards: React.FC<MonthlySummaryCardsProps> = ({
     },
     {
       title: 'Total Bank',
-      value: formatCurrency(totalBank),
+      value: fmt(totalBank),
       color: 'var(--primary, #1976d2)',
       bg: '#e3f2fd',
       borderColor: '#bbdefb',
@@ -42,20 +45,24 @@ export const MonthlySummaryCards: React.FC<MonthlySummaryCardsProps> = ({
     },
     {
       title: 'Grand Total',
-      value: formatCurrency(grandTotal),
+      value: fmt(grandTotal),
       color: '#424242',
       bg: '#f5f5f5',
       borderColor: '#e0e0e0',
       icon: '📊',
     },
-    {
-      title: `Contractor Share (${contractorSharePercent}%)`,
-      value: formatCurrency(contractorShare),
-      color: '#7b1fa2',
-      bg: '#f3e5f5',
-      borderColor: '#e1bee7',
-      icon: '🤝',
-    },
+    ...(showContractorShare
+      ? [
+          {
+            title: contractorShareLabel || `Contractor Share (${contractorSharePercent}%)`,
+            value: fmt(contractorShare),
+            color: '#7b1fa2',
+            bg: '#f3e5f5',
+            borderColor: '#e1bee7',
+            icon: '🤝',
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -67,14 +74,14 @@ export const MonthlySummaryCards: React.FC<MonthlySummaryCardsProps> = ({
           gap: '1rem',
         }}
       >
-        {cards.map((card, idx) => (
+        {cards.map((c, idx) => (
           <div
             key={idx}
             className="card"
             style={{
               margin: 0,
               backgroundColor: 'var(--surface)',
-              borderTop: `4px solid ${card.color}`,
+              borderTop: `4px solid ${c.color}`,
               padding: '1.1rem',
               display: 'flex',
               flexDirection: 'column',
@@ -98,19 +105,19 @@ export const MonthlySummaryCards: React.FC<MonthlySummaryCardsProps> = ({
                   letterSpacing: '0.04em',
                 }}
               >
-                {card.title}
+                {c.title}
               </span>
-              <span style={{ fontSize: '1.25rem' }}>{card.icon}</span>
+              <span style={{ fontSize: '1.25rem' }}>{c.icon}</span>
             </div>
             <div
               style={{
                 fontSize: '1.55rem',
                 fontWeight: 700,
-                color: card.color,
+                color: c.color,
                 letterSpacing: '-0.02em',
               }}
             >
-              {card.value}
+              {c.value}
             </div>
           </div>
         ))}

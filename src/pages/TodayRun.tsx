@@ -1,147 +1,359 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { auth } from '../firebase';
+import { useCurrentUser } from '../context/UserContext';
 import {
-  Day,
-  Visit,
-  RoundId,
-  RoundEntry,
-  Business,
-  PaymentType,
-  NotDoneReason,
-  Settings,
-  InvoiceProfile,
-} from '../types';
-import {
-  startDay,
-  resetDayVisits,
-  watchDay,
-  watchVisits,
-  updateVisit,
   addExtraVisit,
-  addOnRequestVisit,
-  listBusinesses,
-  watchBusinesses,
-  watchRoundEntries,
-  watchAllRoundEntries,
-  saveBusiness,
   addNote,
-  updateNote,
-  getSettings,
-  setDayClosed,
-  sendVisitEmailIfEligible,
-  resendVisitEmail,
-  viewVisitPdf,
+  addOnRequestVisit,
   DEFAULT_INVOICE_PROFILE,
+  resetDayVisits,
+  saveBusiness,
+  setDayClosed,
+  startDay,
+  syncNotesForVisit,
+  updateVisit,
+  watchAllRoundEntries,
+  watchBusinesses,
+  watchDay,
+  watchDaysForDate,
+  watchRoundEntries,
+  watchVisits,
 } from '../data/api';
-import { parseEmails } from '../lib/documents';
-import { dayTotals } from '../lib/totals';
 import {
-  suggestRounds,
-  ROUND_NAMES,
-  ALL_ROUND_IDS,
+  resendVisitEmail,
+  sendVisitEmailIfEligible,
+  viewVisitPdf,
+} from '../data/email';
+import { parseEmails } from '../lib/documents';
+import {
   assignJobKeys,
+  ROUND_NAMES,
   selectDueEntries,
   sortVisitsByRoundOrder,
+  suggestRounds,
 } from '../lib/rounds';
-import { TotalsBanner } from '../components/run/TotalsBanner';
-import { VisitRow } from '../components/run/VisitRow';
-import { VisitDetailModal } from '../components/run/VisitDetailModal';
+import { dayTotals } from '../lib/totals';
+import {
+  DEFAULT_LEGACY_CONTRACTOR_EMAIL,
+  defaultNameFromEmail,
+  describeRoundAssignment,
+  getAssignedRoundsForUser,
+  getEffectiveUsers,
+  getUserProfile,
+  isUserAdmin,
+  isUserOnLeave,
+  normalizeEmail,
+  resolveDayContractorEmail,
+  resolveDayContractorName,
+  resolveDayShare,
+  resolveUserShare,
+} from '../lib/users';
+import {
+  appendEditHistory,
+  appendUniqueNoteLine,
+  describeVisitChanges,
+} from '../lib/visitSummary';
+import { Business, Day, RoundEntry, RoundId, Settings, Visit } from '../types';
 import { ExtraJobModal } from '../components/run/ExtraJobModal';
 import { OnRequestModal } from '../components/run/OnRequestModal';
+import { TotalsBanner } from '../components/run/TotalsBanner';
+import { VisitDetailModal } from '../components/run/VisitDetailModal';
+import { VisitRow } from '../components/run/VisitRow';
 import '../components/run/run.css';
 
-function getLocalDateString(d: Date = new Date()): string {
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
-  const dd = String(d.getDate()).padStart(2, '0');
-  return `${yyyy}-${mm}-${dd}`;
+function getDayRecency(day: Day): number {
+  return day.closedAt ?? day.startedAt ?? 0;
+}
+
+function selectDayForContractor(
+  days: Day[],
+  roundId: RoundId,
+  contractorEmail: string,
+  settings?: Settings | null
+): Day | null {
+  const norm = normalizeEmail(contractorEmail);
+  const matches = days.filter(
+    (d) => d.roundId === roundId && resolveDayContractorEmail(d, settings) === norm
+  );
+  if (matches.length === 0) return null;
+  return [...matches].sort((a, b) => {
+    if (Boolean(a.closed) !== Boolean(b.closed)) {
+      return a.closed ? -1 : 1;
+    }
+    return getDayRecency(b) - getDayRecency(a);
+  })[0];
+}
+
+function selectPreferredAdminDay(
+  days: Day[],
+  fallbackRoundId: RoundId,
+  settings?: Settings | null
+): { day: Day | null; contractorEmail: string; roundId: RoundId } {
+  if (days.length > 0) {
+    const sorted = [...days].sort((a, b) => {
+      const emailA = resolveDayContractorEmail(a, settings);
+      const emailB = resolveDayContractorEmail(b, settings);
+      const adminA = isUserAdmin(emailA, settings);
+      const adminB = isUserAdmin(emailB, settings);
+      if (adminA !== adminB) return adminA ? 1 : -1;
+      const roundMatchA = a.roundId === fallbackRoundId;
+      const roundMatchB = b.roundId === fallbackRoundId;
+      if (roundMatchA !== roundMatchB) return roundMatchA ? -1 : 1;
+      if (Boolean(a.closed) !== Boolean(b.closed)) {
+        return a.closed ? -1 : 1;
+      }
+      return getDayRecency(b) - getDayRecency(a);
+    });
+    const picked = sorted[0];
+    return {
+      day: picked,
+      contractorEmail: resolveDayContractorEmail(picked, settings),
+      roundId: picked.roundId,
+    };
+  }
+
+  const firstContractor = getEffectiveUsers(settings).find(
+    (u) => u.active !== false && u.role === 'contractor'
+  );
+  return {
+    day: null,
+    contractorEmail:
+      firstContractor?.email ||
+      normalizeEmail(settings?.legacyContractorEmail || DEFAULT_LEGACY_CONTRACTOR_EMAIL),
+    roundId: fallbackRoundId,
+  };
+}
+
+function getTodayDateString(d = new Date()): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 export const TodayRun: React.FC = () => {
   const navigate = useNavigate();
+  const { email, profile, isAdmin, settings, accessState } = useCurrentUser();
 
-  // Date and Round selection state
-  const [date, setDate] = useState<string>(getLocalDateString());
-  const initialSuggestions = useMemo(() => suggestRounds(new Date()), []);
-  const [roundId, setRoundId] = useState<RoundId>(
-    initialSuggestions[0] || 'MON1'
-  );
+  const [date, setDate] = useState<string>(getTodayDateString());
+  const initialSuggested = useMemo(() => suggestRounds(new Date()), []);
+  const [roundId, setRoundId] = useState<RoundId>(initialSuggested[0] || 'MON1');
 
-  const [activeDayId, setActiveDayId] = useState<string | null>(null);
+  const [dayId, setDayId] = useState<string | null>(null);
   const [day, setDay] = useState<Day | null>(null);
   const [visits, setVisits] = useState<Visit[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
+  const [loadedDayId, setLoadedDayId] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadToken, setReloadToken] = useState<number>(0);
 
-  // Reference data
+  const [daysForDate, setDaysForDate] = useState<Day[]>([]);
+  const [daysForDateReady, setDaysForDateReady] = useState<boolean>(false);
+  const [selectedContractorEmail, setSelectedContractorEmail] = useState<string>('');
+  const adminManualSelectRef = useRef<boolean>(false);
+  const activeDayRef = useRef<string | null>(null);
+
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [roundEntries, setRoundEntries] = useState<RoundEntry[]>([]);
-  const [allRoundEntries, setAllRoundEntries] = useState<RoundEntry[]>([]);
-  const [settings, setSettings] = useState<Settings | null>(null);
+  const [allEntries, setAllEntries] = useState<RoundEntry[]>([]);
 
-  // Modals state
-  const [selectedVisit, setSelectedVisit] = useState<Visit | null>(null);
+  const [editingVisit, setEditingVisit] = useState<Visit | null>(null);
   const [showExtraModal, setShowExtraModal] = useState<boolean>(false);
   const [showOnRequestModal, setShowOnRequestModal] = useState<boolean>(false);
   const [sendingEmailIds, setSendingEmailIds] = useState<Set<string>>(new Set());
 
-  // Load reference businesses, all round entries, and settings on mount
+  const contractorOptions = useMemo(() => {
+    if (!isAdmin) return [];
+    const map = new Map<string, { email: string; label: string }>();
+    for (const u of getEffectiveUsers(settings)) {
+      if (u.active !== false && u.role === 'contractor') {
+        map.set(u.email, { email: u.email, label: u.name });
+      }
+    }
+    for (const d of daysForDate) {
+      const cEmail = resolveDayContractorEmail(d, settings);
+      if (cEmail && !map.has(cEmail)) {
+        map.set(cEmail, {
+          email: cEmail,
+          label: resolveDayContractorName(d, settings),
+        });
+      }
+    }
+    const normAdmin = normalizeEmail(email);
+    if (normAdmin && !map.has(normAdmin)) {
+      const label = profile?.name || defaultNameFromEmail(normAdmin);
+      map.set(normAdmin, { email: normAdmin, label: `${label} (Admin)` });
+    }
+    return Array.from(map.values());
+  }, [isAdmin, settings, daysForDate, email, profile]);
+
+  const effectiveEmail = useMemo(() => {
+    return (isAdmin && (selectedContractorEmail || contractorOptions[0]?.email)) || email;
+  }, [isAdmin, email, selectedContractorEmail, contractorOptions]);
+
+  const contractorContext = useMemo(() => {
+    if (!effectiveEmail || !settings) return undefined;
+    const uProfile = getUserProfile(effectiveEmail, settings);
+    return {
+      email: effectiveEmail,
+      name: uProfile?.name?.trim() || defaultNameFromEmail(effectiveEmail),
+      share: resolveUserShare(effectiveEmail, settings),
+      legacyContractorEmail: settings.legacyContractorEmail,
+    };
+  }, [effectiveEmail, settings]);
+
+  const allowedRounds = useMemo(
+    () => getAssignedRoundsForUser(effectiveEmail, settings, date),
+    [effectiveEmail, settings, date]
+  );
+
+  const autoStartedRef = useRef<boolean>(false);
+  const isWaitingForRun =
+    loading ||
+    (Boolean(dayId) && loadedDayId !== dayId && !loadError) ||
+    (isAdmin && !daysForDateReady && !dayId && !loadError);
+
   useEffect(() => {
-    const unsub = watchBusinesses((list) => {
+    const unsubBiz = watchBusinesses((list) => {
       setBusinesses(list);
     });
-    const unsubAllEntries = watchAllRoundEntries(setAllRoundEntries);
-    getSettings().then(setSettings).catch(console.error);
+    const unsubAllEntries = watchAllRoundEntries(setAllEntries);
     return () => {
-      unsub();
+      unsubBiz();
       unsubAllEntries();
     };
   }, []);
 
-  // Watch round entries for currently selected round
   useEffect(() => {
-    const unsub = watchRoundEntries(roundId, (entries) => {
-      setRoundEntries(entries);
+    const unsub = watchRoundEntries(roundId, (list) => {
+      setRoundEntries(list);
     });
     return () => unsub();
   }, [roundId]);
 
-  // Start or Load the Day
-  const handleStartDay = async (targetDate: string = date, targetRound: RoundId = roundId) => {
+  const handleStartDay = async (
+    targetDate = date,
+    targetRound = roundId,
+    ctx = contractorContext
+  ) => {
+    if (!ctx) return;
     setLoading(true);
-    setVisits([]);
-    setDay(null);
+    setLoadError(null);
     try {
-      const id = await startDay(targetDate, targetRound);
-      setActiveDayId(id);
-    } catch (err: any) {
+      const id = await startDay(targetDate, targetRound, ctx);
+      if (id === dayId) {
+        setReloadToken((t) => t + 1);
+      } else {
+        setDayId(id);
+      }
+    } catch (err: unknown) {
       console.error('Failed to start day:', err);
-      alert(`Error loading/starting day run: ${err?.message || err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      setLoadError(message || 'Error loading/starting day run.');
     } finally {
       setLoading(false);
     }
   };
 
-  // When date changes, update suggested round if matching and immediately load the run
-  const handleDateChange = (newDate: string) => {
-    setDate(newDate);
-    setVisits([]);
-    const suggestions = suggestRounds(newDate);
-    const nextRound = suggestions.length > 0 ? suggestions[0] : roundId;
-    if (suggestions.length > 0) {
+  const handleDateChange = (nextDate: string) => {
+    setDate(nextDate);
+    setLoadError(null);
+    if (isAdmin) {
+      adminManualSelectRef.current = false;
+      setDaysForDateReady(false);
+      setDayId(null);
+      return;
+    }
+
+    const userRounds = getAssignedRoundsForUser(email, settings, nextDate);
+    if (userRounds.length === 0) {
+      setDayId(null);
+      setDay(null);
+      setVisits([]);
+      return;
+    }
+
+    const suggestedForDate = suggestRounds(nextDate).filter((r) => userRounds.includes(r));
+    const nextRound =
+      suggestedForDate.length > 0
+        ? suggestedForDate[0]
+        : userRounds.includes(roundId)
+          ? roundId
+          : userRounds[0];
+
+    if (nextRound !== roundId) setRoundId(nextRound);
+    handleStartDay(nextDate, nextRound);
+  };
+
+  const handleRoundChange = (nextRound: RoundId) => {
+    if (!allowedRounds.includes(nextRound)) return;
+    setRoundId(nextRound);
+    setLoadError(null);
+
+    if (isAdmin) {
+      adminManualSelectRef.current = true;
+      const existing = selectDayForContractor(
+        daysForDate,
+        nextRound,
+        selectedContractorEmail || effectiveEmail,
+        settings
+      );
+      if (existing) {
+        if (existing.id === dayId) {
+          setReloadToken((t) => t + 1);
+        } else {
+          setDayId(existing.id);
+        }
+      } else {
+        setDayId(null);
+      }
+      return;
+    }
+
+    handleStartDay(date, nextRound);
+  };
+
+  const handleContractorChange = (nextEmail: string) => {
+    if (!isAdmin) return;
+    adminManualSelectRef.current = true;
+    setSelectedContractorEmail(nextEmail);
+    setLoadError(null);
+
+    const userRounds = getAssignedRoundsForUser(nextEmail, settings, date);
+    let nextRound = roundId;
+    if (userRounds.length > 0 && !userRounds.includes(roundId)) {
+      const suggestedForDate = suggestRounds(date).filter((r) => userRounds.includes(r));
+      nextRound = suggestedForDate[0] || userRounds[0];
       setRoundId(nextRound);
     }
-    handleStartDay(newDate, nextRound);
+
+    const existing = selectDayForContractor(daysForDate, nextRound, nextEmail, settings);
+    if (existing) {
+      if (existing.id === dayId) {
+        setReloadToken((t) => t + 1);
+      } else {
+        setDayId(existing.id);
+      }
+    } else {
+      setDayId(null);
+    }
   };
 
-  // When round dropdown changes, immediately load the selected round for the current date
-  const handleRoundChange = (newRound: RoundId) => {
-    setRoundId(newRound);
-    setVisits([]);
-    handleStartDay(date, newRound);
+  const handleSelectExistingDay = (selectedDay: Day) => {
+    adminManualSelectRef.current = true;
+    setLoadError(null);
+    setSelectedContractorEmail(resolveDayContractorEmail(selectedDay, settings));
+    setRoundId(selectedDay.roundId);
+    if (selectedDay.id === dayId) {
+      setReloadToken((t) => t + 1);
+    } else {
+      setDayId(selectedDay.id);
+    }
   };
 
-  // Reset or reload the route for the day
-  const handleResetDay = async () => {
+  const handleReloadRoute = async () => {
+    if (!contractorContext) return;
     if (
       !confirm(
         `Reload route for ${ROUND_NAMES[roundId]} on ${date}? This will reset today's checklist to match the clean active round entries.`
@@ -150,359 +362,472 @@ export const TodayRun: React.FC = () => {
       return;
     }
     setLoading(true);
-    setVisits([]);
-    setDay(null);
+    setLoadError(null);
     try {
-      const id = await resetDayVisits(date, roundId);
-      setActiveDayId(id);
-    } catch (err: any) {
+      const targetDayId = await resetDayVisits(date, roundId, contractorContext);
+      if (targetDayId === dayId) {
+        setReloadToken((t) => t + 1);
+      } else {
+        setDayId(targetDayId);
+      }
+    } catch (err: unknown) {
       console.error('Failed to reload route:', err);
-      alert(`Error reloading route: ${err?.message || err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Error reloading route: ${message || err}`);
     } finally {
       setLoading(false);
     }
   };
 
-  // Finish run handler - marks day as closed so it appears in Monthly tab and totals
   const handleFinishRun = async () => {
-    if (!activeDayId) return;
-    const roundName = ROUND_NAMES[roundId] || roundId;
-    const confirmMsg = `Finish your run for ${roundName} on ${date}?\n\nThis will mark the run as finished and log it to your Monthly tab and totals registry.`;
-    if (!window.confirm(confirmMsg)) return;
+    if (!dayId) return;
+    const msg = `Finish your run for ${ROUND_NAMES[roundId] || roundId} on ${date}?\n\nThis will mark the run as finished and log it to your Monthly tab and totals registry.`;
+    if (!window.confirm(msg)) return;
 
     setLoading(true);
     try {
-      await setDayClosed(activeDayId, true);
-      alert('Run finished! Logged to the Monthly tab and totals registry.');
-    } catch (err: any) {
+      const lockShare = day ? resolveDayShare(day, settings) : resolveUserShare(effectiveEmail, settings);
+      await setDayClosed(dayId, true, {
+        lockShare,
+        contractorEmail: contractorContext?.email,
+        contractorName: contractorContext?.name,
+      });
+      navigate(`/day/${dayId}`, {
+        state: {
+          from: 'run',
+          justFinished: true,
+        },
+      });
+    } catch (err: unknown) {
       console.error('Failed to finish run:', err);
-      alert(`Error finishing run: ${err?.message || err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Error finishing run: ${message || err}`);
     } finally {
       setLoading(false);
     }
   };
 
-  // Re-open run handler - reverts closed state
   const handleReopenRun = async () => {
-    if (!activeDayId) return;
-    const roundName = ROUND_NAMES[roundId] || roundId;
-    const confirmMsg = `Re-open run for ${roundName} on ${date}?\n\nThis will return the run to in-progress status and temporarily remove it from Monthly totals until marked finished again.`;
-    if (!window.confirm(confirmMsg)) return;
+    if (!dayId) return;
+    const msg = `Re-open run for ${ROUND_NAMES[roundId] || roundId} on ${date}?\n\nThis will return the run to in-progress status and temporarily remove it from Monthly totals until marked finished again.`;
+    if (!window.confirm(msg)) return;
 
     setLoading(true);
     try {
-      await setDayClosed(activeDayId, false);
-    } catch (err: any) {
+      await setDayClosed(dayId, false);
+    } catch (err: unknown) {
       console.error('Failed to reopen run:', err);
-      alert(`Error reopening run: ${err?.message || err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Error reopening run: ${message || err}`);
     } finally {
       setLoading(false);
     }
   };
 
-  // Auto-load today's run on initial render
   useEffect(() => {
-    handleStartDay(date, roundId);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!isAdmin || accessState !== 'approved') return;
+    setDaysForDateReady(false);
+    const unsub = watchDaysForDate(
+      date,
+      (list) => {
+        setDaysForDate(list);
+        setDaysForDateReady(true);
+      },
+      (err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        setLoadError(message || 'Failed to load runs for this date.');
+        setDaysForDateReady(true);
+      }
+    );
+    return () => unsub();
+  }, [isAdmin, accessState, date, reloadToken]);
 
-  // Real-time watchers for active day
   useEffect(() => {
-    if (!activeDayId) {
-      setDay(null);
-      setVisits([]);
+    if (!isAdmin || accessState !== 'approved' || !daysForDateReady) return;
+
+    if (!adminManualSelectRef.current) {
+      const preferred = selectPreferredAdminDay(daysForDate, roundId, settings);
+      if (preferred.contractorEmail !== selectedContractorEmail) {
+        setSelectedContractorEmail(preferred.contractorEmail);
+      }
+      if (preferred.day) {
+        if (preferred.roundId !== roundId) setRoundId(preferred.roundId);
+        if (preferred.day.id !== dayId) setDayId(preferred.day.id);
+      } else {
+        setDayId(null);
+      }
       return;
     }
 
-    setVisits([]);
-    const unsubDay = watchDay(activeDayId, (d) => {
-      setDay(d);
-    });
+    const existing = selectDayForContractor(
+      daysForDate,
+      roundId,
+      selectedContractorEmail || email,
+      settings
+    );
+    if (existing && existing.id !== dayId) {
+      setDayId(existing.id);
+    } else if (!existing && dayId && !daysForDate.some((d) => d.id === dayId)) {
+      setDayId(null);
+    }
+  }, [
+    isAdmin,
+    accessState,
+    daysForDateReady,
+    daysForDate,
+    settings,
+    roundId,
+    selectedContractorEmail,
+    dayId,
+    email,
+  ]);
 
-    const unsubVisits = watchVisits(activeDayId, (v) => {
-      setVisits(v);
-      setLoading(false);
-    });
+  useEffect(() => {
+    if (!isAdmin && accessState === 'approved' && contractorContext && !autoStartedRef.current) {
+      autoStartedRef.current = true;
+      const userRounds = getAssignedRoundsForUser(email, settings, date);
+      if (userRounds.length === 0) {
+        setDayId(null);
+        setDay(null);
+        setVisits([]);
+        return;
+      }
+      const suggestedForDate = suggestRounds(date).filter((r) => userRounds.includes(r));
+      const nextRound =
+        suggestedForDate.length > 0
+          ? suggestedForDate[0]
+          : userRounds.includes(roundId)
+            ? roundId
+            : userRounds[0];
+      if (nextRound !== roundId) setRoundId(nextRound);
+      handleStartDay(date, nextRound, contractorContext);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAdmin, accessState, contractorContext]);
+
+  useEffect(() => {
+    if (!dayId) {
+      activeDayRef.current = null;
+      setDay(null);
+      setVisits([]);
+      setLoadedDayId(null);
+      return;
+    }
+
+    if (activeDayRef.current !== dayId) {
+      activeDayRef.current = dayId;
+      setVisits([]);
+      setDay(null);
+      setLoadedDayId(null);
+    }
+
+    const unsubDay = watchDay(
+      dayId,
+      (d) => {
+        setDay(d);
+      },
+      (err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        setLoadError(message || 'Connection error while watching day.');
+      }
+    );
+
+    const unsubVisits = watchVisits(
+      dayId,
+      (vList) => {
+        setVisits(vList);
+        setLoadedDayId(dayId);
+        setLoadError(null);
+      },
+      (err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
+        setLoadError(message || 'Connection error while loading visits.');
+      }
+    );
 
     return () => {
       unsubDay();
       unsubVisits();
     };
-  }, [activeDayId]);
+  }, [dayId, reloadToken]);
 
-  // Business lookup map for fast details access
+  useEffect(() => {
+    const handleReconnect = () => {
+      if (document.visibilityState === 'visible' && dayId && (visits.length === 0 || loadError)) {
+        setLoadError(null);
+        setReloadToken((t) => t + 1);
+      }
+    };
+    document.addEventListener('visibilitychange', handleReconnect);
+    window.addEventListener('online', handleReconnect);
+    return () => {
+      document.removeEventListener('visibilitychange', handleReconnect);
+      window.removeEventListener('online', handleReconnect);
+    };
+  }, [dayId, visits.length, loadError]);
+
   const businessMap = useMemo(() => {
     const map = new Map<string, Business>();
     businesses.forEach((b) => map.set(b.id, b));
     return map;
   }, [businesses]);
 
-  // Round entry lookup map by roundEntryId, jobId, and single-job businessId fallback
-  const roundEntryLookup = useMemo(() => {
+  const entryLookup = useMemo(() => {
     const byId = new Map<string, RoundEntry>();
     const byJobId = new Map<string, RoundEntry>();
     const singleByBiz = new Map<string, RoundEntry>();
 
-    const uniqueMap = new Map<string, RoundEntry>();
-    allRoundEntries.forEach((re) => uniqueMap.set(re.id, re));
-    roundEntries.forEach((re) => uniqueMap.set(re.id, re));
-    const merged = Array.from(uniqueMap.values());
+    const mergedMap = new Map<string, RoundEntry>();
+    allEntries.forEach((e) => mergedMap.set(e.id, e));
+    roundEntries.forEach((e) => mergedMap.set(e.id, e));
+    const mergedList = Array.from(mergedMap.values());
+    const jobKeys = assignJobKeys(mergedList);
+    const bizDistinctJobKeys = new Map<string, Set<string>>();
 
-    const jobKeyById = assignJobKeys(merged);
-    const jobKeysByBiz = new Map<string, Set<string>>();
-
-    merged.forEach((re) => {
-      byId.set(re.id, re);
-      if (re.businessId && re.jobId?.trim()) {
-        const key = `${re.businessId}::id::${re.jobId.trim()}`;
-        if (!byJobId.has(key)) byJobId.set(key, re);
+    mergedList.forEach((e) => {
+      byId.set(e.id, e);
+      if (e.businessId && e.jobId?.trim()) {
+        const key = `${e.businessId}::id::${e.jobId.trim()}`;
+        if (!byJobId.has(key)) byJobId.set(key, e);
       }
-      if (re.businessId) {
-        const set = jobKeysByBiz.get(re.businessId) || new Set<string>();
-        set.add(jobKeyById.get(re.id) || re.id);
-        jobKeysByBiz.set(re.businessId, set);
+      if (e.businessId) {
+        const set = bizDistinctJobKeys.get(e.businessId) || new Set<string>();
+        set.add(jobKeys.get(e.id) || e.id);
+        bizDistinctJobKeys.set(e.businessId, set);
       }
     });
 
-    const ordered = [...roundEntries, ...allRoundEntries];
-    ordered.forEach((re) => {
+    [...roundEntries, ...allEntries].forEach((e) => {
       if (
-        re.businessId &&
-        !singleByBiz.has(re.businessId) &&
-        (jobKeysByBiz.get(re.businessId)?.size ?? 0) === 1
+        e.businessId &&
+        !singleByBiz.has(e.businessId) &&
+        (bizDistinctJobKeys.get(e.businessId)?.size ?? 0) === 1
       ) {
-        singleByBiz.set(re.businessId, re);
+        singleByBiz.set(e.businessId, e);
       }
     });
 
     return { byId, byJobId, singleByBiz };
-  }, [allRoundEntries, roundEntries]);
+  }, [allEntries, roundEntries]);
 
-  const resolveVisitEntry = (visit: Visit): RoundEntry | undefined => {
-    if (visit.roundEntryId && roundEntryLookup.byId.has(visit.roundEntryId)) {
-      return roundEntryLookup.byId.get(visit.roundEntryId);
+  const resolveEntryForVisit = (v: Visit): RoundEntry | undefined => {
+    if (v.roundEntryId && entryLookup.byId.has(v.roundEntryId)) {
+      return entryLookup.byId.get(v.roundEntryId);
     }
-    if (visit.businessId && visit.jobId?.trim()) {
-      const hit = roundEntryLookup.byJobId.get(`${visit.businessId}::id::${visit.jobId.trim()}`);
-      if (hit) return hit;
+    if (v.businessId && v.jobId?.trim()) {
+      const found = entryLookup.byJobId.get(`${v.businessId}::id::${v.jobId.trim()}`);
+      if (found) return found;
     }
-    if (visit.businessId && !visit.jobId?.trim() && roundEntryLookup.singleByBiz.has(visit.businessId)) {
-      return roundEntryLookup.singleByBiz.get(visit.businessId);
+    if (v.businessId && !v.jobId?.trim() && entryLookup.singleByBiz.has(v.businessId)) {
+      return entryLookup.singleByBiz.get(v.businessId);
     }
     return undefined;
   };
 
-  // Resolves the frequency string for a visit
-  const getVisitFrequency = (visit: Visit): string => {
-    if (visit.frequency) return visit.frequency;
-    const resolved = resolveVisitEntry(visit);
+  const getFrequencyForVisit = (v: Visit): string => {
+    if (v.frequency) return v.frequency;
+    const resolved = resolveEntryForVisit(v);
     if (resolved?.frequency) return resolved.frequency;
-    if (visit.isExtra) {
-      return 'On Request';
-    }
+    if (v.isExtra) return 'On Request';
     return '';
   };
 
-  // Resolves the job description for a visit
-  const getVisitJobDescription = (visit: Visit): string => {
-    if (visit.jobDescription && visit.jobDescription.trim()) {
-      return visit.jobDescription.trim();
-    }
-    const resolved = resolveVisitEntry(visit);
+  const getJobDescriptionForVisit = (v: Visit): string => {
+    if (v.jobDescription && v.jobDescription.trim()) return v.jobDescription.trim();
+    const resolved = resolveEntryForVisit(v);
     if (resolved?.jobDescription && resolved.jobDescription.trim()) {
       return resolved.jobDescription.trim();
     }
     return '';
   };
 
-  const invoiceProfile: InvoiceProfile = useMemo(() => {
-    return settings?.invoiceProfile
-      ? { ...DEFAULT_INVOICE_PROFILE, ...settings.invoiceProfile }
-      : DEFAULT_INVOICE_PROFILE;
+  const invoiceProfile = useMemo(() => {
+    if (settings?.invoiceProfile) {
+      return { ...DEFAULT_INVOICE_PROFILE, ...settings.invoiceProfile };
+    }
+    return DEFAULT_INVOICE_PROFILE;
   }, [settings]);
 
-  // Helper to automatically dispatch receipt/invoice email when a shop is marked done
-  const triggerVisitEmail = async (visit: Visit) => {
-    if (!activeDayId) return;
+  const handleAutoSendEmail = async (v: Visit) => {
+    if (!dayId) return;
     const bus =
-      (visit.businessId ? businessMap.get(visit.businessId) : undefined) ||
-      (visit.emailTo?.trim()
+      (v.businessId ? businessMap.get(v.businessId) : undefined) ||
+      (v.emailTo?.trim()
         ? ({
             id: 'extra',
-            name: visit.name,
+            name: v.name,
             suburb: '',
-            email: visit.emailTo.trim(),
-            defaultPayment: visit.payment || 'cash',
+            email: v.emailTo.trim(),
+            defaultPayment: v.payment || 'cash',
             status: 'active',
-            updatedAt: visit.updatedAt || 0,
-            updatedBy: visit.updatedBy || 'system',
+            updatedAt: v.updatedAt || 0,
+            updatedBy: v.updatedBy || 'system',
           } as Business)
         : undefined);
-    if (!bus || !bus.email || !bus.email.trim() || visit.emailStatus === 'sent') return;
+
+    if (!bus || !bus.email || !bus.email.trim()) return;
+    if (v.emailStatus === 'sent') return;
 
     setSendingEmailIds((prev) => {
       const next = new Set(prev);
-      next.add(visit.id);
+      next.add(v.id);
       return next;
     });
 
     try {
-      await sendVisitEmailIfEligible(activeDayId, date, visit, bus, invoiceProfile);
+      await sendVisitEmailIfEligible(dayId, date, v, bus, invoiceProfile);
     } catch (err) {
-      console.error(`Error sending email for visit ${visit.id}:`, err);
+      console.error(`Error sending email for visit ${v.id}:`, err);
     } finally {
       setSendingEmailIds((prev) => {
         const next = new Set(prev);
-        next.delete(visit.id);
+        next.delete(v.id);
         return next;
       });
     }
   };
 
-  // Resend receipt/invoice email for a visit
-  const handleResendEmail = async (visit: Visit) => {
-    if (!activeDayId) return;
-    const bus = (visit.businessId ? businessMap.get(visit.businessId) : undefined) ||
-      (visit.emailTo ? ({
-        id: visit.businessId || 'extra',
-        name: visit.name,
-        email: visit.emailTo,
-        suburb: '',
-        price: visit.price,
-        payment: visit.payment,
-        defaultPayment: visit.payment || 'cash',
-        status: 'active',
-        rounds: [],
-      } as unknown as Business) : undefined);
+  const handleResendEmail = async (v: Visit) => {
+    if (!dayId) return;
+    const bus =
+      (v.businessId ? businessMap.get(v.businessId) : undefined) ||
+      (v.emailTo
+        ? ({
+            id: v.businessId || 'extra',
+            name: v.name,
+            email: v.emailTo,
+            suburb: '',
+            defaultPayment: v.payment || 'cash',
+            status: 'active',
+            updatedAt: v.updatedAt || 0,
+            updatedBy: v.updatedBy || 'system',
+          } as Business)
+        : undefined);
 
     if (!bus || !bus.email || !bus.email.trim()) {
-      alert(`Please add an email address for "${visit.name}" before sending.`);
+      alert(`Please add an email address for "${v.name}" before sending.`);
       return;
     }
 
-    let visitToSend = visit;
-    if (visit.status !== 'done') {
-      const confirmDone = window.confirm(
-        `"${visit.name}" is currently marked as "${visit.status}". Would you like to mark it as Done and send the email?`
+    let visitToSend = v;
+    if (v.status !== 'done') {
+      const ok = window.confirm(
+        `"${v.name}" is currently marked as "${v.status}". Would you like to mark it as Done and send the email?`
       );
-      if (!confirmDone) return;
+      if (!ok) return;
+
       visitToSend = {
-        ...visit,
+        ...v,
         status: 'done',
-        amount: typeof visit.amount === 'number' ? visit.amount : visit.price,
+        amount: typeof v.amount === 'number' ? v.amount : v.price,
       };
-      await updateVisit(activeDayId, visit.id, {
+      await updateVisit(dayId, v.id, {
         status: 'done',
         amount: visitToSend.amount,
         payment: visitToSend.payment,
       });
-    } else if (typeof visit.amount === 'number' || visit.payment) {
-      await updateVisit(activeDayId, visit.id, {
-        amount: typeof visit.amount === 'number' ? visit.amount : visit.price,
-        payment: visit.payment,
+    } else if (typeof v.amount === 'number' || v.payment) {
+      await updateVisit(dayId, v.id, {
+        amount: typeof v.amount === 'number' ? v.amount : v.price,
+        payment: v.payment,
       });
     }
 
     setSendingEmailIds((prev) => {
       const next = new Set(prev);
-      next.add(visit.id);
+      next.add(v.id);
       return next;
     });
 
     try {
-      const result = await resendVisitEmail(activeDayId, date, visitToSend, bus, invoiceProfile);
-      if (result.status === 'sent') {
-        alert(`Successfully sent receipt/invoice to ${result.recipient}!`);
+      const res = await resendVisitEmail(dayId, date, visitToSend, bus, invoiceProfile);
+      if (res.status === 'sent') {
+        alert(`Successfully sent receipt/invoice to ${res.recipient}!`);
       } else {
-        alert(`Failed to send email: ${result.error || 'Unknown error'}`);
+        alert(`Failed to send email: ${res.error || 'Unknown error'}`);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to resend email:', err);
-      alert(`Error sending email: ${err?.message || err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Error sending email: ${message || err}`);
     } finally {
       setSendingEmailIds((prev) => {
         const next = new Set(prev);
-        next.delete(visit.id);
+        next.delete(v.id);
         return next;
       });
     }
   };
 
-  // Running totals
   const totals = useMemo(() => {
-    const share = settings?.contractorShare ?? 0.7;
+    const share = day ? resolveDayShare(day, settings) : resolveUserShare(effectiveEmail, settings);
     return dayTotals(visits, share, day?.bankedAmount);
-  }, [visits, settings, day]);
+  }, [visits, settings, day, effectiveEmail]);
 
   const completedCount = useMemo(
     () => visits.filter((v) => v.status === 'done').length,
     [visits]
   );
 
-  const dueEntriesForRun = useMemo(
-    () =>
-      selectDueEntries(allRoundEntries, roundId, date, true).sort(
-        (a, b) => (a.order ?? 0) - (b.order ?? 0)
-      ),
-    [allRoundEntries, roundId, date]
-  );
+  const dueEntries = useMemo(() => {
+    return selectDueEntries(allEntries, roundId, date, true).sort(
+      (a, b) => (a.order ?? 0) - (b.order ?? 0)
+    );
+  }, [allEntries, roundId, date]);
 
-  const orderedVisits = useMemo(
-    () =>
-      sortVisitsByRoundOrder(
-        visits,
-        dueEntriesForRun.length > 0 ? dueEntriesForRun : roundEntries,
-        allRoundEntries
-      ),
-    [visits, dueEntriesForRun, roundEntries, allRoundEntries]
-  );
+  const sortedVisits = useMemo(() => {
+    return sortVisitsByRoundOrder(
+      visits,
+      dueEntries.length > 0 ? dueEntries : roundEntries,
+      allEntries
+    );
+  }, [visits, dueEntries, roundEntries, allEntries]);
 
-  // Group contiguous visits by group
   const groupedVisits = useMemo(() => {
-    const groups: { groupName: string; visits: Visit[] }[] = [];
-    for (const v of orderedVisits) {
-      const g = v.group?.trim() || 'General Route';
-      const lastGroup = groups[groups.length - 1];
-      if (lastGroup && lastGroup.groupName === g) {
-        lastGroup.visits.push(v);
+    const sections: { groupName: string; visits: Visit[] }[] = [];
+    for (const v of sortedVisits) {
+      const groupName = v.group?.trim() || 'General Route';
+      const lastSection = sections[sections.length - 1];
+      if (lastSection && lastSection.groupName === groupName) {
+        lastSection.visits.push(v);
       } else {
-        groups.push({ groupName: g, visits: [v] });
+        sections.push({ groupName, visits: [v] });
       }
     }
-    return groups;
-  }, [orderedVisits]);
+    return sections;
+  }, [sortedVisits]);
 
-  // Open or download PDF receipt/invoice for a visit
-  const handleViewVisitPdf = async (visit: Visit) => {
+  const handleViewPdf = async (v: Visit) => {
     try {
-      const bus = visit.businessId ? businessMap.get(visit.businessId) : undefined;
-      await viewVisitPdf(date, visit, bus, invoiceProfile);
-    } catch (err: any) {
+      const bus = v.businessId ? businessMap.get(v.businessId) : undefined;
+      await viewVisitPdf(date, v, bus, invoiceProfile);
+    } catch (err: unknown) {
       console.error('Failed to open PDF:', err);
-      alert(`Error opening PDF: ${err?.message || err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Error opening PDF: ${message || err}`);
     }
   };
 
-  // Tick toggle handler
   const handleToggleDone = async (visit: Visit) => {
-    if (!activeDayId) return;
+    if (!dayId) return;
     try {
       if (visit.status === 'done') {
-        await updateVisit(activeDayId, visit.id, {
+        await updateVisit(dayId, visit.id, {
           status: 'pending',
         });
       } else {
         const nextAmount = typeof visit.amount === 'number' ? visit.amount : visit.price;
         const nextPayment = visit.payment || 'cash';
-        const paidAt = Date.now();
-        await updateVisit(activeDayId, visit.id, {
+        const now = Date.now();
+        await updateVisit(dayId, visit.id, {
           status: 'done',
           amount: nextAmount,
           payment: nextPayment,
           paid: true,
           unpaid: false,
-          paidAt,
+          paidAt: now,
         });
+
         const updatedVisit: Visit = {
           ...visit,
           status: 'done',
@@ -510,9 +835,9 @@ export const TodayRun: React.FC = () => {
           payment: nextPayment,
           paid: true,
           unpaid: false,
-          paidAt,
+          paidAt: now,
         };
-        void triggerVisitEmail(updatedVisit);
+        handleAutoSendEmail(updatedVisit);
       }
     } catch (err) {
       console.error('Failed to toggle visit:', err);
@@ -520,173 +845,228 @@ export const TodayRun: React.FC = () => {
     }
   };
 
-  // Save visit details from modal
-  const handleSaveVisitDetail = async (data: {
+  const handleSaveVisitDetail = async (patch: {
     amount: number;
-    payment: PaymentType;
+    payment: Visit['payment'];
     status: 'pending' | 'done' | 'notDone';
-    notDoneReason?: NotDoneReason;
+    notDoneReason?: Visit['notDoneReason'];
     note?: string;
-    followUp: boolean;
+    followUp?: boolean;
+    saveToPermanentNotes?: boolean;
     paid?: boolean;
     unpaid?: boolean;
   }) => {
-    if (!activeDayId || !selectedVisit) return;
+    if (!dayId || !editingVisit) return;
+    const currentVisit = visits.find((v) => v.id === editingVisit.id) || editingVisit;
+    const resolvedPaidAt = patch.paid ? currentVisit.paidAt || Date.now() : undefined;
+    const actor = auth.currentUser?.email || 'system';
+    const now = Date.now();
 
-    const currentVisit = visits.find((v) => v.id === selectedVisit.id) || selectedVisit;
-    const paidAtVal = data.paid ? (currentVisit.paidAt || Date.now()) : undefined;
-
-    let noteId: string | undefined;
-    if (data.note) {
+    let createdNoteId: string | undefined;
+    if (patch.note) {
       if (currentVisit.noteId) {
-        await updateNote(currentVisit.noteId, {
-          text: data.note,
-          followUp: data.followUp,
-          ...(data.followUp ? { resolved: false } : {}),
+        await syncNotesForVisit({
+          visitId: currentVisit.id,
+          noteId: currentVisit.noteId,
+          patch: {
+            text: patch.note,
+            followUp: patch.followUp,
+            resolved: !patch.followUp,
+          },
         });
       } else {
-        noteId = await addNote({
+        createdNoteId = await addNote({
           businessId: currentVisit.businessId || '',
-          dayId: activeDayId,
+          dayId,
           visitId: currentVisit.id,
           date,
-          text: data.note,
-          followUp: data.followUp || false,
-          author: '',
+          text: patch.note,
+          followUp: patch.followUp || false,
+          author: currentVisit.noteAuthor || '',
         });
       }
     } else if (currentVisit.noteId) {
-      await updateNote(currentVisit.noteId, {
-        followUp: data.followUp,
-        ...(data.followUp ? { resolved: false } : {}),
+      await syncNotesForVisit({
+        visitId: currentVisit.id,
+        noteId: currentVisit.noteId,
+        patch: {
+          followUp: patch.followUp,
+          resolved: !patch.followUp,
+        },
       });
     }
 
-    await updateVisit(activeDayId, currentVisit.id, {
-      amount: data.amount,
-      payment: data.payment,
-      status: data.status,
-      notDoneReason: data.notDoneReason,
-      note: data.note,
-      paid: data.paid,
-      unpaid: data.unpaid,
-      paidAt: paidAtVal,
-      followUp: data.followUp,
-      ...(data.followUp ? { solvedAt: undefined } : {}),
-      ...(noteId ? { noteId } : {}),
-    });
+    const clearedFollowUp = Boolean(currentVisit.followUp) && !patch.followUp;
+    const visitPatch: Partial<Visit> = {
+      amount: patch.amount,
+      payment: patch.payment,
+      status: patch.status,
+      notDoneReason: patch.notDoneReason,
+      note: patch.note,
+      paid: patch.paid,
+      unpaid: patch.unpaid,
+      paidAt: resolvedPaidAt,
+      followUp: patch.followUp,
+      ...(patch.followUp
+        ? { solvedAt: undefined }
+        : clearedFollowUp
+          ? { solvedAt: now }
+          : {}),
+      ...(createdNoteId ? { noteId: createdNoteId } : {}),
+      ...(!currentVisit.noteAuthor && patch.note ? { noteAuthor: actor } : {}),
+    };
 
-    if (data.status === 'done') {
+    if (
+      currentVisit.status !== 'pending' ||
+      Boolean(currentVisit.note) ||
+      currentVisit.amount !== currentVisit.price
+    ) {
+      const changes = describeVisitChanges(currentVisit, visitPatch);
+      if (changes.length > 0) {
+        visitPatch.lastModifiedBy = actor;
+        visitPatch.lastModifiedAt = now;
+        visitPatch.editHistory = appendEditHistory(currentVisit.editHistory, {
+          at: now,
+          by: actor,
+          source: 'run',
+          changes,
+        });
+      }
+    }
+
+    await updateVisit(dayId, currentVisit.id, visitPatch);
+
+    if (patch.saveToPermanentNotes && patch.note?.trim() && currentVisit.businessId) {
+      const bus = businessMap.get(currentVisit.businessId);
+      if (bus) {
+        const nextPermanentNotes = appendUniqueNoteLine(bus.permanentNotes, patch.note);
+        if (nextPermanentNotes !== (bus.permanentNotes || '').trim()) {
+          await saveBusiness({
+            id: bus.id,
+            name: bus.name,
+            permanentNotes: nextPermanentNotes,
+          });
+        }
+      }
+    }
+
+    if (patch.status === 'done') {
       const updatedVisit: Visit = {
         ...currentVisit,
-        amount: data.amount,
-        payment: data.payment,
-        status: data.status,
-        notDoneReason: data.notDoneReason,
-        note: data.note,
-        paid: data.paid,
-        unpaid: data.unpaid,
-        followUp: data.followUp,
-        paidAt: paidAtVal,
-        ...(noteId ? { noteId } : {}),
+        amount: patch.amount,
+        payment: patch.payment,
+        status: patch.status,
+        notDoneReason: patch.notDoneReason,
+        note: patch.note,
+        paid: patch.paid,
+        unpaid: patch.unpaid,
+        followUp: patch.followUp,
+        paidAt: resolvedPaidAt,
+        ...(createdNoteId ? { noteId: createdNoteId } : {}),
       };
-      void triggerVisitEmail(updatedVisit);
+      handleAutoSendEmail(updatedVisit);
     }
   };
 
-  // Add extra visit handler
-  const handleAddExtraVisit = async (data: {
+  const handleAddExtraJob = async (job: {
     name: string;
     price: number;
-    payment: PaymentType;
-    jobDescription: string;
+    payment: Visit['payment'];
+    jobDescription?: string;
   }) => {
-    let targetDayId = activeDayId;
+    let targetDayId = dayId;
     if (!targetDayId) {
-      targetDayId = await startDay(date, roundId);
-      setActiveDayId(targetDayId);
+      targetDayId = await startDay(date, roundId, contractorContext);
+      setDayId(targetDayId);
     }
     await addExtraVisit(targetDayId, {
-      name: data.name,
-      price: data.price,
-      amount: data.price,
-      payment: data.payment,
+      name: job.name,
+      price: job.price,
+      amount: job.price,
+      payment: job.payment,
       group: 'Extra Jobs',
       status: 'pending',
-      note: data.jobDescription || undefined,
+      note: job.jobDescription || undefined,
+      ...(contractorContext?.email
+        ? { contractorEmail: contractorContext.email }
+        : email
+          ? { contractorEmail: email }
+          : {}),
     });
   };
 
-  // Add on-request visit handler
-  const handleAddOnRequestVisit = async (businessId: string) => {
-    let targetDayId = activeDayId;
+  const handleAddOnRequest = async (businessId: string) => {
+    let targetDayId = dayId;
     if (!targetDayId) {
-      targetDayId = await startDay(date, roundId);
-      setActiveDayId(targetDayId);
+      targetDayId = await startDay(date, roundId, contractorContext);
+      setDayId(targetDayId);
     }
     await addOnRequestVisit(targetDayId, businessId);
   };
 
-  // Quick add / edit email handler
-  const handleQuickEditEmail = async (visit: Visit, bus?: Business | null) => {
-    const businessId = visit.businessId || bus?.id;
-    if (!businessId) {
-      if (!activeDayId) return;
-      const input = window.prompt(
-        `Enter email address for extra job "${visit.name}":`,
-        visit.emailTo || ''
-      );
+  const handleQuickUpdateEmail = async (v: Visit, business?: Business | null) => {
+    const bizId = v.businessId || business?.id;
+    if (!bizId) {
+      if (!dayId) return;
+      const input = window.prompt(`Enter email address for extra job "${v.name}":`, v.emailTo || '');
       if (input === null) return;
       const trimmed = input.trim();
-      if (trimmed) {
-        const parsed = parseEmails(trimmed);
-        if (parsed.length === 0) {
-          alert('Please enter a valid email address.');
-          return;
-        }
-      }
-      try {
-        await updateVisit(activeDayId, visit.id, { emailTo: trimmed });
-      } catch (err: any) {
-        console.error('Failed to update email:', err);
-        alert(`Error updating email: ${err?.message || err}`);
-      }
-      return;
-    }
-    const currentBusiness = bus || businessMap.get(businessId);
-    const currentEmail = currentBusiness?.email || '';
-    const input = window.prompt(
-      `Enter email address for "${visit.name}" (for receipts & invoices):\n(Separate multiple emails with commas)`,
-      currentEmail
-    );
-    if (input === null) return; // user cancelled
-
-    const trimmed = input.trim();
-    if (trimmed) {
-      const parsed = parseEmails(trimmed);
-      if (parsed.length === 0) {
+      if (trimmed && parseEmails(trimmed).length === 0) {
         alert('Please enter a valid email address.');
         return;
       }
+      try {
+        await updateVisit(dayId, v.id, { emailTo: trimmed });
+      } catch (err: unknown) {
+        console.error('Failed to update email:', err);
+        const message = err instanceof Error ? err.message : String(err);
+        alert(`Error updating email: ${message || err}`);
+      }
+      return;
+    }
+
+    const existingBiz = business || businessMap.get(bizId);
+    const currentEmail = existingBiz?.email || '';
+    const input = window.prompt(
+      `Enter email address for "${v.name}" (for receipts & invoices):\n(Separate multiple emails with commas)`,
+      currentEmail
+    );
+    if (input === null) return;
+    const trimmed = input.trim();
+    if (trimmed && parseEmails(trimmed).length === 0) {
+      alert('Please enter a valid email address.');
+      return;
     }
 
     try {
       await saveBusiness({
-        id: businessId,
-        name: currentBusiness?.name || visit.name,
+        id: bizId,
+        name: existingBiz?.name || v.name,
         email: trimmed,
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Failed to update email:', err);
-      alert(`Error updating email: ${err?.message || err}`);
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Error updating email: ${message || err}`);
     }
   };
 
-  const currentSuggestions = suggestRounds(date);
+  const handleRetryLoadingRun = () => {
+    setLoadError(null);
+    if (dayId) {
+      setReloadToken((t) => t + 1);
+    } else if (isAdmin) {
+      setReloadToken((t) => t + 1);
+    } else {
+      handleStartDay(date, roundId, contractorContext);
+    }
+  };
+
+  const suggestedForDate = suggestRounds(date);
 
   return (
     <div className="run-container">
-      {/* Date and Round Selector Header */}
+      {/* Selector Card */}
       <div className="run-selector-card">
         <div className="run-selector-grid">
           <div className="run-field">
@@ -699,37 +1079,67 @@ export const TodayRun: React.FC = () => {
               onChange={(e) => handleDateChange(e.target.value)}
             />
           </div>
-
           <div className="run-field">
             <label htmlFor="run-round">Round</label>
             <select
               id="run-round"
               className="run-select"
-              value={roundId}
+              value={allowedRounds.includes(roundId) ? roundId : allowedRounds[0] || ''}
+              disabled={allowedRounds.length === 0}
               onChange={(e) => handleRoundChange(e.target.value as RoundId)}
             >
-              {ALL_ROUND_IDS.map((rId) => {
-                const isSuggested = currentSuggestions.includes(rId);
-                return (
-                  <option key={rId} value={rId}>
-                    {ROUND_NAMES[rId]} {isSuggested ? '★ (Suggested)' : ''}
-                  </option>
-                );
-              })}
+              {allowedRounds.length === 0 ? (
+                <option value="">
+                  {isUserOnLeave(getUserProfile(effectiveEmail, settings), date)
+                    ? `On leave on ${date}`
+                    : `No rounds assigned for ${date}`}
+                </option>
+              ) : (
+                allowedRounds.map((id) => {
+                  const isSug = suggestedForDate.includes(id);
+                  return (
+                    <option key={id} value={id}>
+                      {ROUND_NAMES[id]} {isSug ? '★ (Suggested)' : ''}
+                    </option>
+                  );
+                })
+              )}
             </select>
           </div>
         </div>
+
+        {isAdmin && contractorOptions.length > 0 && (
+          <div className="run-field" style={{ marginBottom: '0.65rem' }}>
+            <label htmlFor="run-contractor">Contractor</label>
+            <select
+              id="run-contractor"
+              className="run-select"
+              value={effectiveEmail}
+              onChange={(e) => handleContractorChange(e.target.value)}
+            >
+              {contractorOptions.map((opt) => (
+                <option key={opt.email} value={opt.email}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
           <button
             type="button"
             className="btn btn-block"
             style={{ minHeight: '44px', flex: 1 }}
-            onClick={() => handleStartDay(date, roundId)}
-            disabled={loading}
+            onClick={() => {
+              if (isAdmin) adminManualSelectRef.current = true;
+              handleStartDay(date, roundId);
+            }}
+            disabled={isWaitingForRun || allowedRounds.length === 0 || !contractorContext}
           >
-            {loading ? 'Loading Run...' : 'Start / Load Day Run'}
+            {isWaitingForRun ? 'Loading Run...' : 'Start / Load Day Run'}
           </button>
+
           {visits.length > 0 && (
             <>
               {day?.closed ? (
@@ -744,7 +1154,7 @@ export const TodayRun: React.FC = () => {
                     fontWeight: 600,
                   }}
                   onClick={handleReopenRun}
-                  disabled={loading}
+                  disabled={isWaitingForRun}
                   title="Run is finished and logged to Monthly reports. Click to re-open."
                 >
                   ✓ Run Finished
@@ -761,19 +1171,20 @@ export const TodayRun: React.FC = () => {
                     fontWeight: 600,
                   }}
                   onClick={handleFinishRun}
-                  disabled={loading}
+                  disabled={isWaitingForRun}
                   title="Click when you finish your day so it is added to the Monthly tab"
                 >
                   🏁 Run finished
                 </button>
               )}
+
               <button
                 type="button"
                 className="btn btn-secondary"
                 style={{ minHeight: '44px', whiteSpace: 'nowrap' }}
                 title="Reset today's route from clean active round entries"
-                onClick={handleResetDay}
-                disabled={loading}
+                onClick={handleReloadRoute}
+                disabled={isWaitingForRun}
               >
                 ↻ Reload Route
               </button>
@@ -782,7 +1193,61 @@ export const TodayRun: React.FC = () => {
         </div>
       </div>
 
-      {/* Finished Run Banner */}
+      {/* Admin quick switcher for runs logged on selected date */}
+      {isAdmin && daysForDate.length > 0 && (
+        <div
+          className="card"
+          style={{
+            marginBottom: '0.75rem',
+            padding: '0.65rem 0.85rem',
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            gap: '0.45rem',
+          }}
+        >
+          <span
+            style={{
+              fontSize: '0.8rem',
+              fontWeight: 700,
+              color: '#475569',
+              marginRight: '0.2rem',
+            }}
+          >
+            Runs on {date}:
+          </span>
+          {daysForDate.map((d) => {
+            const isActive = d.id === dayId;
+            const cName = resolveDayContractorName(d, settings);
+            const rLabel = ROUND_NAMES[d.roundId] || d.roundId;
+            return (
+              <button
+                key={d.id}
+                type="button"
+                onClick={() => handleSelectExistingDay(d)}
+                style={{
+                  padding: '0.3rem 0.65rem',
+                  borderRadius: '999px',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  border: isActive
+                    ? '1.5px solid #1976d2'
+                    : d.closed
+                      ? '1px solid #86efac'
+                      : '1px solid #fde68a',
+                  backgroundColor: isActive ? '#1976d2' : d.closed ? '#dcfce7' : '#fffbeb',
+                  color: isActive ? '#ffffff' : d.closed ? '#166534' : '#92400e',
+                  cursor: 'pointer',
+                }}
+              >
+                {d.closed ? '✓' : '⏳'} {cName} · {rLabel} ({d.closed ? 'Finished' : 'In Progress'})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Finished Banner */}
       {day?.closed && (
         <div
           style={{
@@ -801,7 +1266,7 @@ export const TodayRun: React.FC = () => {
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <span style={{ fontSize: '1.1rem' }}>✓</span>
             <div>
-              <strong>Run Finished</strong> — Logged to Monthly tab & totals registry
+              <strong>Run Finished</strong> — Logged to Monthly tab &amp; totals registry
             </div>
           </div>
           <button
@@ -816,7 +1281,7 @@ export const TodayRun: React.FC = () => {
         </div>
       )}
 
-      {/* Running Totals Banner */}
+      {/* Sticky Live Totals Banner */}
       <TotalsBanner
         completedCount={completedCount}
         totalCount={visits.length}
@@ -824,9 +1289,60 @@ export const TodayRun: React.FC = () => {
         total={totals.total}
       />
 
-      {/* Route List grouped by header */}
-      {loading ? (
-        <div className="summary-empty-state">Loading day's schedule...</div>
+      {/* Checklist Content */}
+      {allowedRounds.length === 0 ? (
+        <div className="card summary-empty-state">
+          <strong>
+            {isUserOnLeave(getUserProfile(effectiveEmail, settings), date)
+              ? `🏖 Marked On Leave for ${date}.`
+              : `No rounds assigned for ${date}.`}
+          </strong>
+          <div style={{ marginTop: '0.45rem', fontSize: '0.88rem', color: 'var(--text-muted)' }}>
+            {(() => {
+              const u = getUserProfile(effectiveEmail, settings);
+              const desc = describeRoundAssignment(u?.roundAssignment, date, u?.leavePeriod);
+              if (desc.status === 'onLeave' && u?.leavePeriod) {
+                return `${isAdmin ? `${u.name} is` : 'You are'} on leave (${u.leavePeriod.startDate} → ${u.leavePeriod.endDate}). Assigned rounds are paused automatically and resume after ${u.leavePeriod.endDate}.`;
+              }
+              if (desc.status === 'expired') {
+                return `Your round assignment ended (${desc.durationLabel}). Contact the Admin if it needs to be extended.`;
+              }
+              if (desc.status === 'scheduled') {
+                return `Your round assignment starts later (${desc.durationLabel}).`;
+              }
+              return 'Contact the Admin to assign rounds to your account in Settings.';
+            })()}
+          </div>
+        </div>
+      ) : loadError ? (
+        <div
+          className="card"
+          style={{
+            backgroundColor: '#fef2f2',
+            borderColor: '#fecaca',
+            color: '#991b1b',
+            textAlign: 'center',
+            padding: '1.25rem',
+          }}
+        >
+          <div style={{ fontWeight: 700, marginBottom: '0.35rem' }}>Could not load this run</div>
+          <div style={{ fontSize: '0.88rem', marginBottom: '0.75rem' }}>{loadError}</div>
+          <button type="button" className="btn btn-primary" onClick={handleRetryLoadingRun}>
+            ↻ Retry Loading Run
+          </button>
+        </div>
+      ) : isWaitingForRun ? (
+        <div className="summary-empty-state">Loading day&apos;s schedule...</div>
+      ) : isAdmin && !dayId && daysForDateReady ? (
+        <div className="card summary-empty-state">
+          <strong>
+            No run started yet for {contractorContext?.name || effectiveEmail} on {date} (
+            {ROUND_NAMES[roundId]}).
+          </strong>
+          <div style={{ marginTop: '0.45rem', fontSize: '0.85rem' }}>
+            Click <strong>Start / Load Day Run</strong> above to create this run, or select an existing run above.
+          </div>
+        </div>
       ) : visits.length === 0 ? (
         <div className="card summary-empty-state">
           No scheduled visits for {ROUND_NAMES[roundId]} on {date}.
@@ -835,36 +1351,35 @@ export const TodayRun: React.FC = () => {
           </div>
         </div>
       ) : (
-        groupedVisits.map((group) => (
-          <div key={group.groupName} className="run-group-section">
+        groupedVisits.map((section) => (
+          <div key={section.groupName} className="run-group-section">
             <div className="run-group-header">
-              <span>{group.groupName}</span>
+              <span>{section.groupName}</span>
               <span className="run-group-badge">
-                {group.visits.filter((v) => v.status === 'done').length} / {group.visits.length}
+                {section.visits.filter((v) => v.status === 'done').length} / {section.visits.length}
               </span>
             </div>
-
-            {group.visits.map((visit) => (
+            {section.visits.map((visit) => (
               <VisitRow
                 key={visit.id}
                 visit={visit}
                 business={visit.businessId ? businessMap.get(visit.businessId) : undefined}
-                frequency={getVisitFrequency(visit)}
-                jobDescription={getVisitJobDescription(visit)}
+                frequency={getFrequencyForVisit(visit)}
+                jobDescription={getJobDescriptionForVisit(visit)}
                 sendingEmail={sendingEmailIds.has(visit.id)}
                 onToggleDone={handleToggleDone}
-                onOpenDetail={(v) => setSelectedVisit(v)}
-                onRetryEmail={(v) => void triggerVisitEmail(v)}
-                onViewPdf={handleViewVisitPdf}
-                onQuickUpdateEmail={handleQuickEditEmail}
+                onOpenDetail={(v) => setEditingVisit(v)}
+                onRetryEmail={(v) => void handleAutoSendEmail(v)}
+                onViewPdf={handleViewPdf}
+                onQuickUpdateEmail={handleQuickUpdateEmail}
               />
             ))}
           </div>
         ))
       )}
 
-      {/* Bottom Action Buttons */}
-      {activeDayId && (
+      {/* Sticky Bottom Actions Bar */}
+      {dayId && (
         <div className="run-bottom-bar">
           <button
             type="button"
@@ -873,7 +1388,6 @@ export const TodayRun: React.FC = () => {
           >
             + Extra Job
           </button>
-
           <button
             type="button"
             className="run-bottom-btn secondary"
@@ -881,7 +1395,6 @@ export const TodayRun: React.FC = () => {
           >
             + On-Request
           </button>
-
           {day?.closed ? (
             <button
               type="button"
@@ -913,49 +1426,47 @@ export const TodayRun: React.FC = () => {
               🏁 Run finished
             </button>
           )}
-
           <button
             type="button"
             className="run-bottom-btn summary"
-            onClick={() => navigate(`/day/${activeDayId}`)}
+            onClick={() => navigate(`/day/${dayId}`)}
           >
             View Summary →
           </button>
         </div>
       )}
 
-      {/* Visit Detail Modal */}
-      {selectedVisit && (() => {
-        const activeSelectedVisit = visits.find((v) => v.id === selectedVisit.id) || selectedVisit;
-        return (
-          <VisitDetailModal
-            visit={activeSelectedVisit}
-            business={businessMap.get(activeSelectedVisit.businessId || '')}
-            frequency={getVisitFrequency(activeSelectedVisit)}
-            jobDescription={getVisitJobDescription(activeSelectedVisit)}
-            isSendingEmail={sendingEmailIds.has(activeSelectedVisit.id)}
-            onClose={() => setSelectedVisit(null)}
-            onViewPdf={handleViewVisitPdf}
-            onEditEmail={handleQuickEditEmail}
-            onResendEmail={handleResendEmail}
-            onSave={handleSaveVisitDetail}
-          />
-        );
-      })()}
+      {/* Modals */}
+      {editingVisit &&
+        (() => {
+          const liveVisit = visits.find((v) => v.id === editingVisit.id) || editingVisit;
+          return (
+            <VisitDetailModal
+              visit={liveVisit}
+              business={businessMap.get(liveVisit.businessId || '')}
+              frequency={getFrequencyForVisit(liveVisit)}
+              jobDescription={getJobDescriptionForVisit(liveVisit)}
+              isSendingEmail={sendingEmailIds.has(liveVisit.id)}
+              onClose={() => setEditingVisit(null)}
+              onViewPdf={handleViewPdf}
+              onEditEmail={handleQuickUpdateEmail}
+              onResendEmail={handleResendEmail}
+              onSave={handleSaveVisitDetail}
+            />
+          );
+        })()}
 
-      {/* Extra Job Modal */}
       {showExtraModal && (
         <ExtraJobModal
           onClose={() => setShowExtraModal(false)}
-          onSubmit={handleAddExtraVisit}
+          onSubmit={handleAddExtraJob}
         />
       )}
 
-      {/* On-Request List Modal */}
       {showOnRequestModal && (
         <OnRequestModal
           businesses={businesses}
-          onSelect={handleAddOnRequestVisit}
+          onSelect={handleAddOnRequest}
           onClose={() => setShowOnRequestModal(false)}
         />
       )}

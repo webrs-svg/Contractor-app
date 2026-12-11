@@ -1,41 +1,57 @@
-import React, { useEffect, useState, useMemo } from 'react';
-import { listNotes, addNote, resolveNote, listBusinesses } from '../data/api';
-import { Note, Business } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useCurrentUser } from '../context/UserContext';
+import {
+  addNote,
+  listBusinesses,
+  listNotes,
+  reopenNoteWithSync,
+  resolveNoteWithSync,
+  watchNotes,
+} from '../data/api';
+import {
+  canUserAccessNote,
+  formatUserDisplayName,
+  getEffectiveUsers,
+  isSoloAdminMode,
+  normalizeEmail,
+} from '../lib/users';
+import { Business, Note } from '../types';
 
 export const Notes: React.FC = () => {
+  const navigate = useNavigate();
+  const { email, isAdmin, settings } = useCurrentUser();
+  const soloMode = useMemo(() => isSoloAdminMode(settings), [settings]);
+
   const [notes, setNotes] = useState<Note[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Filter: 'all' vs 'followUp'
-  const [filter, setFilter] = useState<'all' | 'followUp'>('all');
+  const [filterMode, setFilterMode] = useState<'all' | 'followUp'>('all');
   const [hideResolved, setHideResolved] = useState<boolean>(false);
-  const [searchTerm, setSearchTerm] = useState<string>('');
+  const [search, setSearch] = useState<string>('');
+  const [contractorFilter, setContractorFilter] = useState<string>('all');
 
-  // Quick note form state
-  const todayStr = useMemo(() => {
+  const today = useMemo(() => {
     const d = new Date();
-    const yyyy = d.getFullYear();
-    const mm = String(d.getMonth() + 1).padStart(2, '0');
-    const dd = String(d.getDate()).padStart(2, '0');
-    return `${yyyy}-${mm}-${dd}`;
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
   }, []);
 
-  const [date, setDate] = useState<string>(todayStr);
-  const [text, setText] = useState<string>('');
-  const [followUp, setFollowUp] = useState<boolean>(false);
-  const [selectedBusinessId, setSelectedBusinessId] = useState<string>('');
+  const [newDate, setNewDate] = useState<string>(today);
+  const [newText, setNewText] = useState<string>('');
+  const [newFollowUp, setNewFollowUp] = useState<boolean>(false);
+  const [newBusinessId, setNewBusinessId] = useState<string>('');
   const [submitting, setSubmitting] = useState<boolean>(false);
-  const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [submitMessage, setSubmitMessage] = useState<string | null>(null);
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  // Resolving state tracker
-  const [resolvingId, setResolvingId] = useState<string | null>(null);
-
-  // Fetch businesses for display and dropdown
   useEffect(() => {
     listBusinesses()
-      .then((bList) => setBusinesses(bList))
+      .then((list) => setBusinesses(list))
       .catch((err) => console.error('Failed to load businesses for notes:', err));
   }, []);
 
@@ -45,12 +61,12 @@ export const Notes: React.FC = () => {
     return map;
   }, [businesses]);
 
-  const loadNotes = async () => {
+  const refreshNotes = async () => {
     setLoading(true);
     setError(null);
     try {
-      const fetchedNotes = await listNotes();
-      setNotes(fetchedNotes);
+      const list = await listNotes();
+      setNotes(list);
     } catch (err: any) {
       console.error('Failed to fetch notes:', err);
       setError(err?.message || 'Failed to fetch notes');
@@ -60,33 +76,58 @@ export const Notes: React.FC = () => {
   };
 
   useEffect(() => {
-    loadNotes();
+    setLoading(true);
+    const unsub = watchNotes((list) => {
+      setNotes(list);
+      setLoading(false);
+    });
+    return () => unsub();
   }, []);
 
-  // Handle adding new note
+  const visibleNotes = useMemo(() => {
+    const accessible = notes.filter((n) => canUserAccessNote(email, n, settings));
+    if (!isAdmin || contractorFilter === 'all') return accessible;
+    return accessible.filter((n) => normalizeEmail(n.author) === contractorFilter);
+  }, [notes, email, settings, isAdmin, contractorFilter]);
+
+  const contractorOptions = useMemo(() => {
+    if (!isAdmin) return [];
+    const map = new Map<string, string>();
+    for (const u of getEffectiveUsers(settings)) {
+      if (u.role === 'contractor') map.set(u.email, u.name);
+    }
+    for (const n of notes) {
+      const norm = normalizeEmail(n.author);
+      if (norm && norm.includes('@') && !map.has(norm)) {
+        map.set(norm, formatUserDisplayName(norm, settings));
+      }
+    }
+    return Array.from(map.entries()).map(([optEmail, name]) => ({
+      email: optEmail,
+      name,
+    }));
+  }, [isAdmin, settings, notes]);
+
   const handleAddNote = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim()) return;
+    if (!newText.trim()) return;
 
     try {
       setSubmitting(true);
-      setFormSuccess(null);
-
+      setSubmitMessage(null);
       await addNote({
-        date: date || todayStr,
-        text: text.trim(),
-        followUp,
-        businessId: selectedBusinessId || undefined,
+        date: newDate || today,
+        text: newText.trim(),
+        followUp: newFollowUp,
+        businessId: newBusinessId || undefined,
         author: '',
       });
-
-      setText('');
-      setFollowUp(false);
-      setSelectedBusinessId('');
-      setFormSuccess('Note added successfully!');
-      setTimeout(() => setFormSuccess(null), 3000);
-
-      await loadNotes();
+      setNewText('');
+      setNewFollowUp(false);
+      setNewBusinessId('');
+      setSubmitMessage('Note added successfully!');
+      setTimeout(() => setSubmitMessage(null), 3000);
+      await refreshNotes();
     } catch (err: any) {
       console.error('Failed to add note:', err);
       alert(`Failed to add note: ${err?.message || 'Unknown error'}`);
@@ -95,67 +136,72 @@ export const Notes: React.FC = () => {
     }
   };
 
-  // Handle resolving note
-  const handleResolve = async (noteId: string) => {
+  const handleResolve = async (n: Note) => {
     try {
-      setResolvingId(noteId);
-      await resolveNote(noteId);
-      // Optimistic update
-      setNotes((prev) =>
-        prev.map((n) => (n.id === noteId ? { ...n, resolved: true } : n))
-      );
+      setUpdatingId(n.id);
+      await resolveNoteWithSync(n, 'notes');
+      setNotes((prev) => prev.map((item) => (item.id === n.id ? { ...item, resolved: true } : item)));
     } catch (err: any) {
       console.error('Failed to resolve note:', err);
       alert(`Failed to resolve note: ${err?.message || 'Unknown error'}`);
     } finally {
-      setResolvingId(null);
+      setUpdatingId(null);
     }
   };
 
-  // Filtered notes
-  const displayedNotes = useMemo(() => {
-    return notes.filter((n) => {
-      if (filter === 'followUp' && !n.followUp) {
-        return false;
+  const handleReopen = async (n: Note) => {
+    try {
+      setUpdatingId(n.id);
+      await reopenNoteWithSync(n, 'notes');
+      setNotes((prev) =>
+        prev.map((item) =>
+          item.id === n.id ? { ...item, followUp: true, resolved: false } : item
+        )
+      );
+    } catch (err: any) {
+      console.error('Failed to reopen note:', err);
+      alert(`Failed to reopen note: ${err?.message || 'Unknown error'}`);
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
+  const filteredNotes = useMemo(() => {
+    return visibleNotes.filter((n) => {
+      if (filterMode === 'followUp' && !n.followUp) return false;
+      if (hideResolved && n.resolved) return false;
+
+      if (search.trim()) {
+        const q = search.toLowerCase();
+        const matchText = n.text?.toLowerCase().includes(q);
+        const matchAuthor = n.author?.toLowerCase().includes(q);
+        const bizName = n.businessId ? businessMap.get(n.businessId)?.name?.toLowerCase() : '';
+        const matchBiz = bizName?.includes(q);
+        if (!matchText && !matchAuthor && !matchBiz) return false;
       }
-      if (hideResolved && n.resolved) {
-        return false;
-      }
-      if (searchTerm.trim()) {
-        const term = searchTerm.toLowerCase();
-        const matchesText = n.text?.toLowerCase().includes(term);
-        const matchesAuthor = n.author?.toLowerCase().includes(term);
-        const businessName = n.businessId ? businessMap.get(n.businessId)?.name?.toLowerCase() : '';
-        const matchesBusiness = businessName?.includes(term);
-        if (!matchesText && !matchesAuthor && !matchesBusiness) {
-          return false;
-        }
-      }
+
       return true;
     });
-  }, [notes, filter, hideResolved, searchTerm, businessMap]);
+  }, [visibleNotes, filterMode, hideResolved, search, businessMap]);
 
-  const followUpCount = useMemo(() => {
-    return notes.filter((n) => n.followUp && !n.resolved).length;
-  }, [notes]);
+  const pendingFollowUpCount = useMemo(
+    () => visibleNotes.filter((n) => n.followUp && !n.resolved).length,
+    [visibleNotes]
+  );
 
   return (
     <div className="container" style={{ maxWidth: '900px', paddingBottom: '3rem' }}>
-      {/* Header */}
       <div style={{ marginBottom: '1.5rem' }}>
-        <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: 0 }}>Notes & Follow-ups</h2>
+        <h2 style={{ fontSize: '1.75rem', fontWeight: 700, margin: 0 }}>Notes &amp; Follow-ups</h2>
         <p style={{ margin: '0.25rem 0 0', color: 'var(--text-muted)', fontSize: '0.9rem' }}>
           Log general observations, special instructions, and track pending follow-ups
         </p>
       </div>
 
-      {/* Quick Add Note Card */}
+      {/* Quick Add Form Card */}
       <div className="card" style={{ marginBottom: '1.5rem', borderLeft: '4px solid var(--primary)' }}>
-        <h3 style={{ fontSize: '1.15rem', fontWeight: 600, marginBottom: '0.75rem' }}>
-          Add Quick Note
-        </h3>
-
-        {formSuccess && (
+        <h3 style={{ fontSize: '1.15rem', fontWeight: 600, marginBottom: '0.75rem' }}>Add Quick Note</h3>
+        {submitMessage && (
           <div
             style={{
               padding: '0.5rem 0.75rem',
@@ -167,10 +213,9 @@ export const Notes: React.FC = () => {
               fontWeight: 500,
             }}
           >
-            ✓ {formSuccess}
+            ✓ {submitMessage}
           </div>
         )}
-
         <form onSubmit={handleAddNote}>
           <div
             style={{
@@ -194,8 +239,8 @@ export const Notes: React.FC = () => {
               </label>
               <input
                 type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
+                value={newDate}
+                onChange={(e) => setNewDate(e.target.value)}
                 required
                 style={{
                   width: '100%',
@@ -220,8 +265,8 @@ export const Notes: React.FC = () => {
                 Associated Business (Optional)
               </label>
               <select
-                value={selectedBusinessId}
-                onChange={(e) => setSelectedBusinessId(e.target.value)}
+                value={newBusinessId}
+                onChange={(e) => setNewBusinessId(e.target.value)}
                 style={{
                   width: '100%',
                   padding: '0.45rem 0.6rem',
@@ -254,8 +299,8 @@ export const Notes: React.FC = () => {
               Note Details
             </label>
             <textarea
-              value={text}
-              onChange={(e) => setText(e.target.value)}
+              value={newText}
+              onChange={(e) => setNewText(e.target.value)}
               placeholder="e.g. Call owner about gate key next Monday, or customer wants exterior windows only next time..."
               rows={3}
               required
@@ -288,13 +333,13 @@ export const Notes: React.FC = () => {
                 fontSize: '0.925rem',
                 fontWeight: 600,
                 cursor: 'pointer',
-                color: followUp ? 'var(--warning)' : 'inherit',
+                color: newFollowUp ? 'var(--warning)' : 'inherit',
               }}
             >
               <input
                 type="checkbox"
-                checked={followUp}
-                onChange={(e) => setFollowUp(e.target.checked)}
+                checked={newFollowUp}
+                onChange={(e) => setNewFollowUp(e.target.checked)}
                 style={{ width: '18px', height: '18px', cursor: 'pointer' }}
               />
               Requires Follow-up
@@ -303,7 +348,7 @@ export const Notes: React.FC = () => {
             <button
               type="submit"
               className="btn btn-success"
-              disabled={submitting || !text.trim()}
+              disabled={submitting || !newText.trim()}
               style={{ padding: '0.5rem 1.25rem', fontSize: '0.95rem' }}
             >
               {submitting ? 'Saving...' : '+ Add Note'}
@@ -312,7 +357,7 @@ export const Notes: React.FC = () => {
         </form>
       </div>
 
-      {/* Filter and Search Bar */}
+      {/* Filters Bar */}
       <div
         className="card"
         style={{
@@ -328,29 +373,50 @@ export const Notes: React.FC = () => {
         <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
           <button
             type="button"
-            className={`btn ${filter === 'all' ? '' : 'btn-secondary'}`}
-            onClick={() => setFilter('all')}
+            className={`btn ${filterMode === 'all' ? '' : 'btn-secondary'}`}
+            onClick={() => setFilterMode('all')}
             style={{ padding: '0.4rem 0.85rem', fontSize: '0.9rem' }}
           >
-            All Notes ({notes.length})
+            All Notes ({visibleNotes.length})
           </button>
           <button
             type="button"
-            className={`btn ${filter === 'followUp' ? '' : 'btn-secondary'}`}
-            onClick={() => setFilter('followUp')}
+            className={`btn ${filterMode === 'followUp' ? '' : 'btn-secondary'}`}
+            onClick={() => setFilterMode('followUp')}
             style={{
               padding: '0.4rem 0.85rem',
               fontSize: '0.9rem',
-              backgroundColor: filter === 'followUp' ? 'var(--warning)' : undefined,
-              color: filter === 'followUp' ? 'white' : undefined,
+              backgroundColor: filterMode === 'followUp' ? 'var(--warning)' : undefined,
+              color: filterMode === 'followUp' ? 'white' : undefined,
             }}
           >
-            Follow-up Only {followUpCount > 0 ? `(${followUpCount} pending)` : ''}
+            Follow-up Only {pendingFollowUpCount > 0 ? `(${pendingFollowUpCount} pending)` : ''}
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          {filter === 'followUp' && (
+          {isAdmin && !soloMode && contractorOptions.length > 0 && (
+            <select
+              aria-label="Filter notes by contractor"
+              value={contractorFilter}
+              onChange={(e) => setContractorFilter(e.target.value)}
+              style={{
+                padding: '0.35rem 0.65rem',
+                borderRadius: '6px',
+                border: '1px solid var(--border)',
+                fontSize: '0.875rem',
+                backgroundColor: 'white',
+              }}
+            >
+              <option value="all">All Contractors</option>
+              {contractorOptions.map((opt) => (
+                <option key={opt.email} value={opt.email}>
+                  {opt.name}
+                </option>
+              ))}
+            </select>
+          )}
+          {filterMode === 'followUp' && (
             <label
               style={{
                 display: 'inline-flex',
@@ -369,12 +435,11 @@ export const Notes: React.FC = () => {
               Hide Resolved
             </label>
           )}
-
           <input
             type="search"
             placeholder="Search notes..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             style={{
               padding: '0.35rem 0.65rem',
               borderRadius: '6px',
@@ -386,7 +451,6 @@ export const Notes: React.FC = () => {
         </div>
       </div>
 
-      {/* Error State */}
       {error && (
         <div
           className="card"
@@ -401,50 +465,41 @@ export const Notes: React.FC = () => {
         </div>
       )}
 
-      {/* Notes List */}
       {loading ? (
         <div className="card" style={{ padding: '3rem', textAlign: 'center', color: 'var(--text-muted)' }}>
           <p>Loading notes...</p>
         </div>
-      ) : displayedNotes.length === 0 ? (
-        <div
-          className="card"
-          style={{
-            padding: '2.5rem',
-            textAlign: 'center',
-            color: 'var(--text-muted)',
-          }}
-        >
+      ) : filteredNotes.length === 0 ? (
+        <div className="card" style={{ padding: '2.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>
           <p style={{ fontSize: '1.05rem', marginBottom: '0.25rem' }}>No notes found.</p>
           <p style={{ fontSize: '0.85rem' }}>
-            {searchTerm
+            {search
               ? 'Try adjusting your search criteria.'
-              : filter === 'followUp'
-              ? 'No follow-up notes pending!'
-              : 'Add your first note using the form above.'}
+              : filterMode === 'followUp'
+                ? 'No follow-up notes pending!'
+                : 'Add your first note using the form above.'}
           </p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-          {displayedNotes.map((note) => {
-            const bus = note.businessId ? businessMap.get(note.businessId) : undefined;
-            const isFollowUpUnresolved = note.followUp && !note.resolved;
+          {filteredNotes.map((n) => {
+            const biz = n.businessId ? businessMap.get(n.businessId) : undefined;
+            const isFollowUpOpen = n.followUp && !n.resolved;
 
             return (
               <div
-                key={note.id}
+                key={n.id}
                 className="card"
                 style={{
                   margin: 0,
-                  borderLeft: isFollowUpUnresolved
+                  borderLeft: isFollowUpOpen
                     ? '4px solid var(--warning)'
-                    : note.resolved
-                    ? '4px solid var(--success)'
-                    : '4px solid #9e9e9e',
+                    : n.resolved
+                      ? '4px solid var(--success)'
+                      : '4px solid #9e9e9e',
                   backgroundColor: 'var(--surface)',
                 }}
               >
-                {/* Note Card Header */}
                 <div
                   style={{
                     display: 'flex',
@@ -456,9 +511,28 @@ export const Notes: React.FC = () => {
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{note.date}</span>
-
-                    {bus && (
+                    {n.dayId ? (
+                      <button
+                        type="button"
+                        onClick={() => navigate(`/day/${n.dayId}`, { state: { from: 'notes' } })}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          fontWeight: 700,
+                          fontSize: '0.95rem',
+                          color: 'var(--primary)',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                        }}
+                        title="Open Day Summary"
+                      >
+                        {n.date}
+                      </button>
+                    ) : (
+                      <span style={{ fontWeight: 700, fontSize: '0.95rem' }}>{n.date}</span>
+                    )}
+                    {biz && (
                       <span
                         style={{
                           backgroundColor: '#e3f2fd',
@@ -469,20 +543,24 @@ export const Notes: React.FC = () => {
                           fontWeight: 600,
                         }}
                       >
-                        📍 {bus.name}
+                        📍 {biz.name}
                       </span>
                     )}
-
-                    {note.author && (
+                    {!soloMode && n.author && (
                       <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                        by {note.author}
+                        by {formatUserDisplayName(n.author, settings)}
+                      </span>
+                    )}
+                    {n.updatedBy && (
+                      <span style={{ fontSize: '0.78rem', color: '#0369a1', fontWeight: 500 }}>
+                        (Edited by {formatUserDisplayName(n.updatedBy, settings)})
                       </span>
                     )}
                   </div>
 
                   <div>
-                    {note.followUp ? (
-                      note.resolved ? (
+                    {n.followUp ? (
+                      n.resolved ? (
                         <span
                           style={{
                             display: 'inline-flex',
@@ -535,21 +613,19 @@ export const Notes: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Note Text */}
                 <div
                   style={{
                     fontSize: '0.95rem',
                     lineHeight: 1.6,
                     whiteSpace: 'pre-wrap',
-                    color: note.resolved ? 'var(--text-muted)' : 'var(--text)',
+                    color: n.resolved ? 'var(--text-muted)' : 'var(--text)',
                     margin: '0.5rem 0',
                   }}
                 >
-                  {note.text}
+                  {n.text}
                 </div>
 
-                {/* Card Action for follow-ups */}
-                {isFollowUpUnresolved && (
+                {n.followUp && (
                   <div
                     style={{
                       marginTop: '0.75rem',
@@ -559,15 +635,27 @@ export const Notes: React.FC = () => {
                       justifyContent: 'flex-end',
                     }}
                   >
-                    <button
-                      type="button"
-                      className="btn btn-success"
-                      onClick={() => handleResolve(note.id)}
-                      disabled={resolvingId === note.id}
-                      style={{ padding: '0.35rem 0.85rem', fontSize: '0.85rem' }}
-                    >
-                      {resolvingId === note.id ? 'Resolving...' : '✓ Mark as Resolved'}
-                    </button>
+                    {isFollowUpOpen ? (
+                      <button
+                        type="button"
+                        className="btn btn-success"
+                        onClick={() => handleResolve(n)}
+                        disabled={updatingId === n.id}
+                        style={{ padding: '0.35rem 0.85rem', fontSize: '0.85rem' }}
+                      >
+                        {updatingId === n.id ? 'Resolving...' : '✓ Mark as Resolved'}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        onClick={() => handleReopen(n)}
+                        disabled={updatingId === n.id}
+                        style={{ padding: '0.35rem 0.85rem', fontSize: '0.85rem' }}
+                      >
+                        {updatingId === n.id ? 'Reopening...' : '↩ Reopen'}
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

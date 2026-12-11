@@ -19,23 +19,22 @@ import {
   selectDueEntries,
 } from '../lib/rounds';
 import { FrequencyRoundSelect } from '../components/run/FrequencyRoundSelect';
-
-const ROUND_IDS: RoundId[] = [
-  'MON1',
-  'MON2',
-  'MON3',
-  'MON4',
-  'MON5',
-  'FRI1',
-  'FRI2',
-  'FRI3',
-  'FRI4',
-  'FRI5',
-  'MONTHLY1',
-];
+import { useCurrentUser } from '../context/UserContext';
+import { getAssignedRoundsForUser } from '../lib/users';
 
 export const Rounds: React.FC = () => {
+  const { email, settings } = useCurrentUser();
+  const allowedRounds = React.useMemo(
+    () => getAssignedRoundsForUser(email, settings),
+    [email, settings]
+  );
   const [selectedRoundId, setSelectedRoundId] = useState<RoundId>('MON1');
+
+  useEffect(() => {
+    if (allowedRounds.length > 0 && !allowedRounds.includes(selectedRoundId)) {
+      setSelectedRoundId(allowedRounds[0]);
+    }
+  }, [allowedRounds, selectedRoundId]);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [allEntries, setAllEntries] = useState<RoundEntry[]>([]);
   const [businesses, setBusinesses] = useState<Business[]>([]);
@@ -416,7 +415,7 @@ export const Rounds: React.FC = () => {
           WebkitOverflowScrolling: 'touch',
         }}
       >
-        {ROUND_IDS.map((rid) => {
+        {allowedRounds.map((rid) => {
           const isActive = rid === selectedRoundId;
           return (
             <button
@@ -441,6 +440,21 @@ export const Rounds: React.FC = () => {
           );
         })}
       </div>
+
+      {allowedRounds.length === 0 ? (
+        <div
+          className="card"
+          style={{ textAlign: 'center', padding: '3rem 1.5rem', color: 'var(--text-muted)' }}
+        >
+          <div style={{ fontSize: '1.15rem', fontWeight: 600, marginBottom: '0.4rem' }}>
+            No rounds assigned to your account
+          </div>
+          <p style={{ margin: 0, fontSize: '0.9rem' }}>
+            Contact the Admin to assign rounds and an active duration in Settings.
+          </p>
+        </div>
+      ) : (
+        <>
 
       {/* Round Header / Stats */}
       <div
@@ -759,6 +773,8 @@ export const Rounds: React.FC = () => {
             </div>
           ))}
         </div>
+      )}
+        </>
       )}
 
       {/* Quick Edit Modal */}

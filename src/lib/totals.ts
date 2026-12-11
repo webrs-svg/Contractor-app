@@ -1,4 +1,5 @@
-import { Day, Visit } from '../types';
+import { Day, Settings, Visit } from '../types';
+import { resolveDayContractorEmail, resolveDayContractorName, resolveDayShare } from './users';
 
 export interface BankBreakdown {
   transfer: number;
@@ -28,11 +29,24 @@ export interface MonthTotals {
   bankedDifference: number;
   completedVisitsCount: number;
   notDoneVisitsCount: number;
+  daysCount: number;
+}
+
+export interface ContractorAggregate {
+  contractorEmail: string;
+  contractorName: string;
+  daysCount: number;
+  completedVisitsCount: number;
+  cash: number;
+  bank: number;
+  total: number;
+  contractorShare: number;
+  businessShare: number;
+  sharePercents: number[];
 }
 
 /**
- * Rounds a number to two decimal places.
- * Handles floating-point quirks and negative numbers accurately.
+ * Half-away-from-zero rounding to 2 decimal places for financial calculations.
  */
 export function round2(n: number): number {
   if (n === 0) return 0;
@@ -41,8 +55,7 @@ export function round2(n: number): number {
 }
 
 /**
- * Helper to extract visit monetary amount.
- * Prefers `v.amount` if defined, otherwise falls back to `v.price`.
+ * Returns the monetary amount for a visit (amount if present, else price).
  */
 export function getVisitAmount(v: Visit): number {
   if (typeof v.amount === 'number' && !Number.isNaN(v.amount)) {
@@ -55,17 +68,7 @@ export function getVisitAmount(v: Visit): number {
 }
 
 /**
- * Calculates day totals for a given list of visits, contractor share, and banked amount.
- * - done visits only count towards day total (not pending, not notDone).
- * - all payment types (cash, transfer, account, prepaid, cheque) done on the day count towards the day total.
- * - cash = sum of done visits where payment === 'cash'.
- * - bankBreakdown = { transfer, account, prepaid, cheque } where payment is that type.
- * - bank = sum of bankBreakdown.
- * - total = cash + bank.
- * - contractorShare = round2(total * share).
- * - onAccountList = done visits where payment === 'account'.
- * - notDoneList = visits where status === 'notDone'.
- * - bankedDifference = banked == null ? null : round2(banked - cash).
+ * Calculates daily financial and operational totals from a list of visits.
  */
 export function dayTotals(
   visits: Visit[],
@@ -124,8 +127,7 @@ export function dayTotals(
   );
   const total = round2(cash + bank);
   const contractorShare = round2(total * share);
-  const bankedDifference =
-    banked == null ? null : round2(banked - cash);
+  const bankedDifference = banked == null ? null : round2(banked - cash);
 
   return {
     total,
@@ -199,40 +201,125 @@ export function monthTotals(
     bankedDifference,
     completedVisitsCount: completedCount,
     notDoneVisitsCount: notDoneCount,
+    daysCount: daysWithVisits.length,
   };
 }
 
 /**
- * Determines whether a day run has any recorded activity.
- * A run is considered to have activity if:
- * - At least one visit has been marked done or notDone (status !== 'pending')
- * - Any extra visit was added to the run (v.isExtra === true)
- * - Any visit amount was modified from its original price
- * - Any visit has a note, payment status, email status, or document number
- * - The day was closed (day.closed === true)
- * - Banked amount or banked note was recorded
+ * Aggregates per-contractor totals across a list of days using each day's effective share.
+ */
+export function aggregateContractorTotals(
+  daysWithVisits: { day: Day; visits: Visit[] }[],
+  settings?: Settings | null
+): ContractorAggregate[] {
+  const map = new Map<
+    string,
+    {
+      contractorEmail: string;
+      contractorName: string;
+      daysCount: number;
+      completedVisitsCount: number;
+      cash: number;
+      bank: number;
+      total: number;
+      contractorShare: number;
+      sharePercentsSet: Set<number>;
+    }
+  >();
+
+  for (const { day, visits } of daysWithVisits) {
+    const email = resolveDayContractorEmail(day, settings);
+    const name = resolveDayContractorName(day, settings);
+    const share = resolveDayShare(day, settings);
+    const sharePct = Math.round(share * 100);
+    const dt = dayTotals(visits, share, day.bankedAmount);
+    const doneCount = visits.filter((v) => v.status === 'done').length;
+
+    const existing = map.get(email);
+    if (existing) {
+      existing.daysCount += 1;
+      existing.completedVisitsCount += doneCount;
+      existing.cash += dt.cash;
+      existing.bank += dt.bank;
+      existing.total += dt.total;
+      existing.contractorShare += dt.contractorShare;
+      existing.sharePercentsSet.add(sharePct);
+    } else {
+      map.set(email, {
+        contractorEmail: email,
+        contractorName: name,
+        daysCount: 1,
+        completedVisitsCount: doneCount,
+        cash: dt.cash,
+        bank: dt.bank,
+        total: dt.total,
+        contractorShare: dt.contractorShare,
+        sharePercentsSet: new Set([sharePct]),
+      });
+    }
+  }
+
+  return Array.from(map.values())
+    .map((entry) => {
+      const cash = round2(entry.cash);
+      const bank = round2(entry.bank);
+      const total = round2(entry.total);
+      const contractorShare = round2(entry.contractorShare);
+      const businessShare = round2(total - contractorShare);
+      const sharePercents = Array.from(entry.sharePercentsSet).sort((a, b) => a - b);
+      return {
+        contractorEmail: entry.contractorEmail,
+        contractorName: entry.contractorName,
+        daysCount: entry.daysCount,
+        completedVisitsCount: entry.completedVisitsCount,
+        cash,
+        bank,
+        total,
+        contractorShare,
+        businessShare,
+        sharePercents,
+      };
+    })
+    .sort((a, b) => b.total - a.total);
+}
+
+/**
+ * Determines whether a logged Day has any actual field activity or work recorded.
  */
 export function hasDayActivity(
-  day?: Partial<Day> | null,
-  visits?: Visit[] | null
+  day: Day | null | undefined,
+  visits: Visit[] | null | undefined
 ): boolean {
-  if (!day && (!visits || visits.length === 0)) return false;
+  if (!day && (!visits || visits.length === 0)) {
+    return false;
+  }
 
   if (day) {
-    if (day.closed) return true;
-    if (typeof day.bankedAmount === 'number' && day.bankedAmount > 0) return true;
-    if (typeof day.bankedNote === 'string' && day.bankedNote.trim().length > 0) return true;
+    if (
+      day.closed ||
+      (typeof day.bankedAmount === 'number' && day.bankedAmount > 0) ||
+      (typeof day.bankedNote === 'string' && day.bankedNote.trim().length > 0)
+    ) {
+      return true;
+    }
   }
 
   if (visits && visits.length > 0) {
     for (const v of visits) {
-      if (v.status === 'done' || v.status === 'notDone') return true;
-      if (v.isExtra) return true;
-      if (typeof v.note === 'string' && v.note.trim().length > 0) return true;
-      if (v.paid != null || v.unpaid != null) return true;
-      if (v.emailStatus === 'sent' || v.emailStatus === 'error') return true;
-      if (typeof v.docNumber === 'string' && v.docNumber.trim().length > 0) return true;
-      if (typeof v.amount === 'number' && typeof v.price === 'number' && v.amount !== v.price) return true;
+      if (
+        v.status === 'done' ||
+        v.status === 'notDone' ||
+        v.isExtra ||
+        (typeof v.note === 'string' && v.note.trim().length > 0) ||
+        v.paid != null ||
+        v.unpaid != null ||
+        v.emailStatus === 'sent' ||
+        v.emailStatus === 'error' ||
+        (typeof v.docNumber === 'string' && v.docNumber.trim().length > 0) ||
+        (typeof v.amount === 'number' && typeof v.price === 'number' && v.amount !== v.price)
+      ) {
+        return true;
+      }
     }
   }
 

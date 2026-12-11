@@ -2,23 +2,24 @@ import React, { useState } from 'react';
 import { Visit, Business, PaymentType, NotDoneReason } from '../../types';
 import { describeFrequency } from '../../lib/rounds';
 
-interface VisitDetailModalProps {
+export interface VisitDetailModalProps {
   visit: Visit;
-  business?: Business | null;
+  business?: Business;
   frequency?: string;
   jobDescription?: string;
   isSendingEmail?: boolean;
   onClose: () => void;
-  onViewPdf?: (visit: Visit) => void;
-  onEditEmail?: (visit: Visit, business?: Business | null) => void;
+  onViewPdf?: (visit: Visit) => Promise<void> | void;
+  onEditEmail?: (visit: Visit, business?: Business) => Promise<void> | void;
   onResendEmail?: (visit: Visit) => Promise<void> | void;
-  onSave: (data: {
+  onSave: (patch: {
     amount: number;
     payment: PaymentType;
     status: 'pending' | 'done' | 'notDone';
     notDoneReason?: NotDoneReason;
     note?: string;
-    followUp: boolean;
+    followUp?: boolean;
+    saveToPermanentNotes?: boolean;
     paid?: boolean;
     unpaid?: boolean;
   }) => Promise<void>;
@@ -32,7 +33,7 @@ const PAYMENT_OPTIONS: { id: PaymentType; label: string }[] = [
   { id: 'cheque', label: 'Cheque' },
 ];
 
-const NOT_DONE_REASONS: { id: NotDoneReason; label: string }[] = [
+const REASON_OPTIONS: { id: NotDoneReason; label: string }[] = [
   { id: 'closed', label: 'Shop Closed' },
   { id: 'askedNot', label: 'Asked Not To Clean' },
   { id: 'notDue', label: 'Not Due Yet' },
@@ -45,34 +46,35 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
   business,
   frequency,
   jobDescription,
-  isSendingEmail,
+  isSendingEmail = false,
   onClose,
   onViewPdf,
   onEditEmail,
   onResendEmail,
   onSave,
 }) => {
-  const registeredEmail = (business?.email?.trim() || visit.emailTo?.trim()) || '';
-  const hasEmail = Boolean(registeredEmail);
-  const rawFrequency = visit.frequency || frequency || '';
-  const freqDescription = describeFrequency(rawFrequency);
-  const resolvedJobDesc = (visit.jobDescription || jobDescription || '').trim();
-  const [amount, setAmount] = useState<number>(
-    typeof visit.amount === 'number' ? visit.amount : visit.price
+  const effectiveEmail = business?.email?.trim() || visit.emailTo?.trim() || '';
+  const hasEmail = Boolean(effectiveEmail);
+  const rawFreq = visit.frequency || frequency || '';
+  const freqLabel = describeFrequency(rawFreq);
+  const jobDescLabel = (visit.jobDescription || jobDescription || '').trim();
+
+  const [amount, setAmount] = useState<string>(
+    String(typeof visit.amount === 'number' ? visit.amount : visit.price)
   );
   const [payment, setPayment] = useState<PaymentType>(visit.payment || 'cash');
   const [status, setStatus] = useState<'pending' | 'done' | 'notDone'>(visit.status || 'pending');
-  const [notDoneReason, setNotDoneReason] = useState<NotDoneReason>(
-    visit.notDoneReason || 'closed'
-  );
+  const [notDoneReason, setNotDoneReason] = useState<NotDoneReason>(visit.notDoneReason || 'closed');
   const [note, setNote] = useState<string>(visit.note || '');
   const [followUp, setFollowUp] = useState<boolean>(Boolean(visit.followUp));
+  const [saveToPermanentNotes, setSaveToPermanentNotes] = useState<boolean>(false);
+
   const isInitiallyUnpaid =
     visit.unpaid === true || (visit.paid === false && visit.status === 'done');
   const [unpaid, setUnpaid] = useState<boolean>(isInitiallyUnpaid);
   const [saving, setSaving] = useState<boolean>(false);
 
-  const handleResend = async () => {
+  const handleResendClick = async () => {
     if (!onResendEmail) return;
     if (!hasEmail) {
       if (onEditEmail) {
@@ -95,7 +97,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
     });
   };
 
-  const handleSave = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
     try {
@@ -106,6 +108,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
         notDoneReason: status === 'notDone' ? notDoneReason : undefined,
         note: note.trim() || undefined,
         followUp,
+        saveToPermanentNotes: Boolean(business && note.trim() && saveToPermanentNotes),
         unpaid,
         paid: !unpaid,
       });
@@ -127,8 +130,8 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
             <div style={{ fontSize: '0.85rem', color: '#6c757d', marginTop: '0.2rem' }}>
               Base Price: ${visit.price.toFixed(2)}
               {business?.suburb && ` • ${business.suburb}`}
-              {freqDescription && ` • ↻ ${freqDescription}`}
-              {resolvedJobDesc && ` • ${resolvedJobDesc}`}
+              {freqLabel && ` • ↻ ${freqLabel}`}
+              {jobDescLabel && ` • ${jobDescLabel}`}
             </div>
           </div>
           <button
@@ -141,7 +144,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
           </button>
         </div>
 
-        {/* Emailed Receipt / Invoice PDF Card */}
+        {/* Receipt / Document info bar */}
         {(visit.emailStatus === 'sent' || visit.docNumber) && (
           <div
             style={{
@@ -194,7 +197,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
                     whiteSpace: 'nowrap',
                     fontWeight: 600,
                   }}
-                  onClick={handleResend}
+                  onClick={handleResendClick}
                   disabled={isSendingEmail}
                   title="Resend email receipt or invoice"
                 >
@@ -205,7 +208,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
           </div>
         )}
 
-        {/* Email Failed Error Card */}
+        {/* Email send error bar */}
         {visit.emailStatus === 'error' && (
           <div
             style={{
@@ -226,9 +229,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
                 ❌ Email Failed to Send
               </div>
               {visit.emailError && (
-                <div style={{ fontSize: '0.78rem', color: '#991b1b' }}>
-                  {visit.emailError}
-                </div>
+                <div style={{ fontSize: '0.78rem', color: '#991b1b' }}>{visit.emailError}</div>
               )}
             </div>
             {onResendEmail && (
@@ -242,7 +243,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
                   whiteSpace: 'nowrap',
                   fontWeight: 600,
                 }}
-                onClick={handleResend}
+                onClick={handleResendClick}
                 disabled={isSendingEmail}
                 title="Retry sending email receipt or invoice"
               >
@@ -252,7 +253,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
           </div>
         )}
 
-        {/* Email Registration Light Check */}
+        {/* Customer Email status + Send Receipt / Update Email */}
         <div
           style={{
             marginBottom: '1rem',
@@ -273,23 +274,34 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
               style={{ width: '10px', height: '10px' }}
             />
             <div>
-              <div
-                style={{
-                  fontSize: '0.85rem',
-                  fontWeight: 700,
-                  color: hasEmail ? '#15803d' : '#b91c1c',
-                }}
-              >
-                {hasEmail ? 'Email Registered' : 'No Email Registered'}
+              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: hasEmail ? '#166534' : '#991b1b' }}>
+                {hasEmail ? 'Customer Email' : 'No Email Address'}
               </div>
-              <div style={{ fontSize: '0.78rem', color: hasEmail ? '#166534' : '#991b1b' }}>
-                {hasEmail
-                  ? registeredEmail
-                  : 'Invoices & receipts cannot be sent automatically'}
+              <div style={{ fontSize: '0.78rem', color: hasEmail ? '#15803d' : '#b91c1c', wordBreak: 'break-all' }}>
+                {hasEmail ? effectiveEmail : 'Add email to send receipt/invoice'}
               </div>
             </div>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+            {hasEmail && onResendEmail && visit.emailStatus !== 'sent' && visit.emailStatus !== 'error' && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{
+                  padding: '0.35rem 0.7rem',
+                  fontSize: '0.82rem',
+                  minHeight: '34px',
+                  whiteSpace: 'nowrap',
+                  background: '#166534',
+                  color: '#fff',
+                  borderColor: '#166534',
+                }}
+                onClick={handleResendClick}
+                disabled={isSendingEmail}
+              >
+                {isSendingEmail ? '⏳ Sending...' : '✉ Send Receipt'}
+              </button>
+            )}
             {onEditEmail && (
               <button
                 type="button"
@@ -302,104 +314,60 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
                 }}
                 onClick={() => onEditEmail(visit, business)}
               >
-                {hasEmail ? 'Edit' : '+ Add Email'}
-              </button>
-            )}
-            {onResendEmail && visit.emailStatus !== 'sent' && !visit.docNumber && visit.emailStatus !== 'error' && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{
-                  padding: '0.35rem 0.7rem',
-                  fontSize: '0.82rem',
-                  minHeight: '34px',
-                  whiteSpace: 'nowrap',
-                  fontWeight: 600,
-                }}
-                onClick={handleResend}
-                disabled={isSendingEmail}
-                title="Send email receipt or invoice"
-              >
-                {isSendingEmail ? '⏳ Sending...' : '↻ Resend Email'}
+                {hasEmail ? '✎ Edit Email' : '+ Add Email'}
               </button>
             )}
           </div>
         </div>
 
-        {/* Access info, Contacts, and Permanent Notes */}
-        {(business?.accessInfo || business?.contacts || business?.permanentNotes) && (
-          <div style={{ marginBottom: '1rem' }}>
-            {business.accessInfo && (
-              <div className="run-info-card warning">
-                <div className="run-info-section-title">🔑 Access Info (Lockbox / Alarm)</div>
-                <div>{business.accessInfo}</div>
-              </div>
-            )}
-
-            {business.contacts && (
-              <div className="run-info-card">
-                <div className="run-info-section-title">📞 Contacts</div>
-                <div>{business.contacts}</div>
-              </div>
-            )}
-
+        {(business?.permanentNotes || business?.accessInfo) && (
+          <div className="business-info-box">
             {business.permanentNotes && (
-              <div className="run-info-card">
-                <div className="run-info-section-title">📌 Permanent Notes</div>
-                <div>{business.permanentNotes}</div>
+              <div style={{ marginBottom: business.accessInfo ? '0.35rem' : 0 }}>
+                <strong>Permanent Notes:</strong> {business.permanentNotes}
+              </div>
+            )}
+            {business.accessInfo && (
+              <div>
+                <strong>Access:</strong> {business.accessInfo}
               </div>
             )}
           </div>
         )}
 
-        <form onSubmit={handleSave}>
-          {/* Amount to charge */}
-          <div className="run-field" style={{ marginBottom: '0.9rem' }}>
-            <label htmlFor="visit-amount">Charged Amount ($)</label>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <input
-                id="visit-amount"
-                type="number"
-                step="0.01"
-                min="0"
-                className="run-input"
-                value={amount}
-                onChange={(e) => setAmount(parseFloat(e.target.value) || 0)}
-                required
-              />
-              {amount !== visit.price && (
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  style={{ minHeight: '44px', whiteSpace: 'nowrap', fontSize: '0.85rem' }}
-                  onClick={() => setAmount(visit.price)}
-                >
-                  Reset (${visit.price})
-                </button>
-              )}
-            </div>
+        <form onSubmit={handleSubmit}>
+          <div className="run-field" style={{ marginBottom: '1rem' }}>
+            <label htmlFor="visit-amount">Amount Charged ($)</label>
+            <input
+              id="visit-amount"
+              type="number"
+              step="0.01"
+              min="0"
+              className="run-input"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+            />
           </div>
 
-          {/* Payment Method */}
           <div className="run-field" style={{ marginBottom: '1rem' }}>
-            <label>Payment Method</label>
-            <div className="payment-type-pills">
-              {PAYMENT_OPTIONS.map((p) => (
+            <label>Payment Type</label>
+            <div className="payment-picker">
+              {PAYMENT_OPTIONS.map((opt) => (
                 <button
-                  key={p.id}
+                  key={opt.id}
                   type="button"
-                  className={`payment-pill ${payment === p.id ? 'selected' : ''}`}
-                  onClick={() => setPayment(p.id)}
+                  className={`payment-pill ${payment === opt.id ? 'selected' : ''}`}
+                  onClick={() => setPayment(opt.id)}
                 >
-                  {p.label}
+                  {opt.label}
                 </button>
               ))}
             </div>
           </div>
 
-          {/* Payment Status: Paid vs Unpaid (Pending) */}
-          <div className="run-field" style={{ marginBottom: '1.1rem' }}>
-            <label>Payment Status</label>
+          {/* Payment Received Status */}
+          <div className="run-field" style={{ marginBottom: '1rem' }}>
+            <label>Payment Received Status</label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
               <button
                 type="button"
@@ -447,13 +415,12 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
               >
                 <span>⚠️</span>
                 <span>
-                  Marked as unpaid (no cash receipt will be sent). Tick "Flag for Follow-up" below if you want this job in the Pending tab.
+                  Marked as unpaid (no cash receipt will be sent). Tick &quot;Flag for Follow-up&quot; below if you want this job in the Pending tab.
                 </span>
               </div>
             )}
           </div>
 
-          {/* Job Status Selection */}
           <div className="run-field" style={{ marginBottom: '1rem' }}>
             <label>Job Status</label>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.5rem' }}>
@@ -491,12 +458,11 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
             </div>
           </div>
 
-          {/* Reason picker (if status is notDone) */}
           {status === 'notDone' && (
             <div className="run-field" style={{ marginBottom: '1rem' }}>
               <label>Reason Not Done</label>
               <div className="reason-picker">
-                {NOT_DONE_REASONS.map((r) => (
+                {REASON_OPTIONS.map((r) => (
                   <label
                     key={r.id}
                     className={`reason-option ${notDoneReason === r.id ? 'selected' : ''}`}
@@ -515,7 +481,6 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
             </div>
           )}
 
-          {/* Notes and Follow up */}
           <div className="run-field" style={{ marginBottom: '1rem' }}>
             <label htmlFor="visit-note">Job Note</label>
             <textarea
@@ -548,9 +513,31 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
               />
               🚩 Flag for Follow-up (adds to Pending tab)
             </label>
+            {business && note.trim().length > 0 && (
+              <label
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem',
+                  marginTop: '0.45rem',
+                  cursor: 'pointer',
+                  fontSize: '0.86rem',
+                  fontWeight: 600,
+                  color: '#0369a1',
+                  textTransform: 'none',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={saveToPermanentNotes}
+                  onChange={(e) => setSaveToPermanentNotes(e.target.checked)}
+                  style={{ width: '18px', height: '18px' }}
+                />
+                📌 Also save note to shop Permanent Notes (shared with team)
+              </label>
+            )}
           </div>
 
-          {/* Modal Actions */}
           <div style={{ display: 'flex', gap: '0.5rem', marginTop: '1.25rem' }}>
             <button
               type="button"

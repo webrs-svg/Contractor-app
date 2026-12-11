@@ -1,10 +1,18 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { BusinessCleanRecord, NotDoneReason } from '../../types';
-import { listBusinessCleanHistory } from '../../data/api';
+import { useCurrentUser } from '../../context/UserContext';
+import { listBusinessCleanHistory, setVisitPaidWithSync } from '../../data/api';
 import { ROUND_NAMES } from '../../lib/rounds';
+import {
+  formatUserDisplayName,
+  isSoloAdminMode,
+  normalizeEmail,
+  resolveDayContractorEmail,
+  resolveDayContractorName,
+} from '../../lib/users';
+import { BusinessCleanRecord, NotDoneReason } from '../../types';
 
-interface CleanHistoryViewProps {
+export interface CleanHistoryViewProps {
   businessId: string;
   businessName?: string;
   showTitle?: boolean;
@@ -12,7 +20,7 @@ interface CleanHistoryViewProps {
   onViewDay?: (dayId: string) => void;
 }
 
-const REASON_LABELS: Record<NotDoneReason, string> = {
+const NOT_DONE_REASON_LABELS: Record<NotDoneReason, string> = {
   closed: 'Shop Closed',
   askedNot: 'Asked Not To Clean',
   notDue: 'Not Due Yet',
@@ -20,16 +28,17 @@ const REASON_LABELS: Record<NotDoneReason, string> = {
   other: 'Other Reason',
 };
 
-const isRecordUnpaid = (r: BusinessCleanRecord) =>
-  r.unpaid === true || (r.payment !== 'cash' && r.payment !== 'prepaid' && !r.paid);
+const isUnpaid = (record: BusinessCleanRecord): boolean =>
+  record.unpaid === true ||
+  (record.payment !== 'cash' && record.payment !== 'prepaid' && !record.paid);
 
 export function formatDateDisplay(dateStr: string): string {
   if (!dateStr) return 'Unknown Date';
   try {
     const [y, m, d] = dateStr.split('-').map(Number);
     if (!y || !m || !d) return dateStr;
-    const dateObj = new Date(y, m - 1, d);
-    return dateObj.toLocaleDateString('en-AU', {
+    const dt = new Date(y, m - 1, d);
+    return dt.toLocaleDateString('en-AU', {
       weekday: 'short',
       day: 'numeric',
       month: 'short',
@@ -45,11 +54,11 @@ export function formatRelativeTime(dateStr: string): string {
   try {
     const [y, m, d] = dateStr.split('-').map(Number);
     if (!y || !m || !d) return '';
-    const dateObj = new Date(y, m - 1, d);
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    dateObj.setHours(0, 0, 0, 0);
-    const diffDays = Math.round((today.getTime() - dateObj.getTime()) / (1000 * 60 * 60 * 24));
+    const dt = new Date(y, m - 1, d);
+    const now = new Date();
+    now.setHours(0, 0, 0, 0);
+    dt.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((now.getTime() - dt.getTime()) / (1000 * 60 * 60 * 24));
     if (diffDays === 0) return 'Today';
     if (diffDays === 1) return 'Yesterday';
     if (diffDays < 0) return `In ${Math.abs(diffDays)} days`;
@@ -73,20 +82,26 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
   onViewDay,
 }) => {
   const navigate = useNavigate();
-  const [history, setHistory] = useState<BusinessCleanRecord[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [statusFilter, setStatusFilter] = useState<'all' | 'done' | 'notDone'>('all');
-  const [search, setSearch] = useState('');
+  const { email, isAdmin, settings } = useCurrentUser();
+  const soloMode = useMemo(() => isSoloAdminMode(settings), [settings]);
+  const currentUserEmail = normalizeEmail(email);
 
-  const loadHistory = async () => {
+  const [records, setRecords] = useState<BusinessCleanRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterStatus, setFilterStatus] = useState<'all' | 'done' | 'notDone' | 'unpaid'>('all');
+  const [search, setSearch] = useState('');
+  const [updatingIds, setUpdatingIds] = useState<Record<string, boolean>>({});
+  const [markingAllPaid, setMarkingAllPaid] = useState(false);
+
+  const fetchHistory = async () => {
     if (!businessId) {
       setLoading(false);
       return;
     }
     setLoading(true);
     try {
-      const records = await listBusinessCleanHistory(businessId);
-      setHistory(records);
+      const list = await listBusinessCleanHistory(businessId);
+      setRecords(list);
     } catch (err) {
       console.error('Failed to load clean history:', err);
     } finally {
@@ -95,54 +110,148 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
   };
 
   useEffect(() => {
-    loadHistory();
+    fetchHistory();
   }, [businessId]);
 
-  const handleDayClick = (dayId: string) => {
+  const handleOpenDay = (dayId: string) => {
     if (onViewDay) {
       onViewDay(dayId);
     } else {
-      navigate(`/day/${dayId}`);
+      navigate(`/day/${dayId}`, { state: { from: 'business' } });
     }
   };
 
-  // Metrics
   const metrics = useMemo(() => {
-    const doneList = history.filter((r) => r.status === 'done');
-    const totalCleans = doneList.length;
-    const lastDone = doneList.length > 0 ? doneList[0] : null;
-    const totalBilled = doneList.reduce((sum, r) => sum + (r.amount || 0), 0);
-    const unpaidList = doneList.filter(isRecordUnpaid);
-    const totalUnpaid = unpaidList.reduce((sum, r) => sum + (r.amount || 0), 0);
-
+    const doneRecords = records.filter((r) => r.status === 'done');
+    const totalCleans = doneRecords.length;
+    const latestDone = doneRecords.length > 0 ? doneRecords[0] : null;
+    const totalBilled = doneRecords.reduce((sum, r) => sum + (r.amount || 0), 0);
+    const unpaidRecords = doneRecords.filter(isUnpaid);
+    const manageableUnpaidCount = unpaidRecords.filter((r) => {
+      if (!r.dayId) return false;
+      if (isAdmin) return true;
+      const owner = resolveDayContractorEmail({ id: r.dayId, contractorEmail: r.contractorEmail }, settings);
+      return Boolean(currentUserEmail && owner === currentUserEmail);
+    }).length;
+    const totalUnpaid = unpaidRecords.reduce((sum, r) => sum + (r.amount || 0), 0);
     return {
       totalCleans,
-      lastDoneDate: lastDone?.date || null,
+      lastDoneDate: latestDone?.date || null,
       totalBilled,
       totalUnpaid,
+      unpaidCount: unpaidRecords.length,
+      manageableUnpaidCount,
     };
-  }, [history]);
+  }, [records, isAdmin, currentUserEmail, settings]);
 
-  // Filtered records
+  const handleTogglePaid = async (record: BusinessCleanRecord, nextPaid: boolean) => {
+    if (!record.dayId) return;
+    const now = Date.now();
+    setUpdatingIds((prev) => ({ ...prev, [record.id]: true }));
+    setRecords((prev) =>
+      prev.map((item) =>
+        item.id === record.id && item.dayId === record.dayId
+          ? {
+              ...item,
+              paid: nextPaid,
+              unpaid: !nextPaid,
+              paidAt: nextPaid ? now : undefined,
+            }
+          : item
+      )
+    );
+    try {
+      await setVisitPaidWithSync(record.dayId, record, nextPaid, 'history');
+    } catch (err: unknown) {
+      console.error('Failed to update paid status:', err);
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Error updating payment status: ${message || err}`);
+      await fetchHistory();
+    } finally {
+      setUpdatingIds((prev) => {
+        const next = { ...prev };
+        delete next[record.id];
+        return next;
+      });
+    }
+  };
+
+  const handleMarkAllPaid = async () => {
+    const targets = records.filter((r) => {
+      if (!(r.status === 'done' && isUnpaid(r) && r.dayId)) return false;
+      if (isAdmin) return true;
+      const owner = resolveDayContractorEmail({ id: r.dayId, contractorEmail: r.contractorEmail }, settings);
+      return Boolean(currentUserEmail && owner === currentUserEmail);
+    });
+    if (targets.length === 0) return;
+
+    const total = targets.reduce((sum, r) => sum + (r.amount || 0), 0);
+    if (
+      !window.confirm(
+        `Mark all ${targets.length} unpaid visit${targets.length === 1 ? '' : 's'} totaling $${total.toFixed(2)} as paid?`
+      )
+    ) {
+      return;
+    }
+
+    const now = Date.now();
+    const targetKeys = new Set(targets.map((t) => `${t.dayId}:${t.id}`));
+    setMarkingAllPaid(true);
+    setRecords((prev) =>
+      prev.map((item) =>
+        targetKeys.has(`${item.dayId}:${item.id}`)
+          ? {
+              ...item,
+              paid: true,
+              unpaid: false,
+              paidAt: now,
+            }
+          : item
+      )
+    );
+    try {
+      await Promise.all(targets.map((r) => setVisitPaidWithSync(r.dayId, r, true, 'history')));
+    } catch (err: unknown) {
+      console.error('Failed to mark all unpaid visits as paid:', err);
+      const message = err instanceof Error ? err.message : String(err);
+      alert(`Error marking visits as paid: ${message || err}`);
+      await fetchHistory();
+    } finally {
+      setMarkingAllPaid(false);
+    }
+  };
+
   const filteredRecords = useMemo(() => {
-    return history.filter((r) => {
-      if (statusFilter === 'done' && r.status !== 'done') return false;
-      if (statusFilter === 'notDone' && r.status !== 'notDone') return false;
+    return records.filter((r) => {
+      if (filterStatus === 'done' && r.status !== 'done') return false;
+      if (filterStatus === 'unpaid' && !(r.status === 'done' && isUnpaid(r))) return false;
+      if (filterStatus === 'notDone' && r.status !== 'notDone') return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         const matchRound = (r.roundId || '').toLowerCase().includes(q);
         const matchGroup = (r.group || '').toLowerCase().includes(q);
         const matchNote = (r.note || '').toLowerCase().includes(q);
         const matchDoc = (r.docNumber || '').toLowerCase().includes(q);
-        const matchPayment = (r.payment || '').toLowerCase().includes(q);
+        const matchPay = (r.payment || '').toLowerCase().includes(q);
         const matchDate = (r.date || '').toLowerCase().includes(q);
-        if (!matchRound && !matchGroup && !matchNote && !matchDoc && !matchPayment && !matchDate) {
+        const owner = resolveDayContractorEmail({ id: r.dayId, contractorEmail: r.contractorEmail }, settings);
+        const isOwn = Boolean(currentUserEmail && owner === currentUserEmail);
+        const showContractor = isAdmin && !soloMode || !isOwn;
+        const matchContractor = showContractor
+          ? resolveDayContractorName(
+              { id: r.dayId, contractorEmail: r.contractorEmail, contractorName: r.contractorName },
+              settings
+            )
+              .toLowerCase()
+              .includes(q)
+          : false;
+        if (!matchRound && !matchGroup && !matchNote && !matchDoc && !matchPay && !matchDate && !matchContractor) {
           return false;
         }
       }
       return true;
     });
-  }, [history, statusFilter, search]);
+  }, [records, filterStatus, search, isAdmin, currentUserEmail, soloMode, settings]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -175,14 +284,15 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
               </span>
             </div>
             <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-              {businessName ? `All cleans and visits recorded for ${businessName}.` : 'All cleans and visits recorded for this business.'}
+              {businessName
+                ? `All cleans and visits recorded for ${businessName}.`
+                : 'All cleans and visits recorded for this business.'}
             </p>
           </div>
-
           <button
             type="button"
             className="btn btn-secondary"
-            onClick={loadHistory}
+            onClick={fetchHistory}
             disabled={loading}
             style={{
               minHeight: '36px',
@@ -197,7 +307,7 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
         </div>
       )}
 
-      {/* Summary KPI Cards */}
+      {/* Metrics Cards */}
       <div
         style={{
           display: 'grid',
@@ -215,10 +325,24 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
             flexDirection: 'column',
           }}
         >
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+          <span
+            style={{
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              textTransform: 'uppercase',
+            }}
+          >
             Completed Cleans
           </span>
-          <span style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--text)', marginTop: '0.2rem' }}>
+          <span
+            style={{
+              fontSize: '1.4rem',
+              fontWeight: 700,
+              color: 'var(--text)',
+              marginTop: '0.2rem',
+            }}
+          >
             {metrics.totalCleans}
           </span>
           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
@@ -236,14 +360,35 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
             flexDirection: 'column',
           }}
         >
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+          <span
+            style={{
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              textTransform: 'uppercase',
+            }}
+          >
             Last Cleaned
           </span>
-          <span style={{ fontSize: '1rem', fontWeight: 700, color: 'var(--text)', marginTop: '0.2rem' }}>
+          <span
+            style={{
+              fontSize: '1rem',
+              fontWeight: 700,
+              color: 'var(--text)',
+              marginTop: '0.2rem',
+            }}
+          >
             {metrics.lastDoneDate ? formatDateDisplay(metrics.lastDoneDate) : 'Never'}
           </span>
           {metrics.lastDoneDate && (
-            <span style={{ fontSize: '0.75rem', color: '#0369a1', fontWeight: 500, marginTop: '0.1rem' }}>
+            <span
+              style={{
+                fontSize: '0.75rem',
+                color: '#0369a1',
+                fontWeight: 500,
+                marginTop: '0.1rem',
+              }}
+            >
               {formatRelativeTime(metrics.lastDoneDate)}
             </span>
           )}
@@ -259,10 +404,24 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
             flexDirection: 'column',
           }}
         >
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+          <span
+            style={{
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              textTransform: 'uppercase',
+            }}
+          >
             Total Billed
           </span>
-          <span style={{ fontSize: '1.4rem', fontWeight: 700, color: 'var(--success)', marginTop: '0.2rem' }}>
+          <span
+            style={{
+              fontSize: '1.4rem',
+              fontWeight: 700,
+              color: 'var(--success)',
+              marginTop: '0.2rem',
+            }}
+          >
             ${metrics.totalBilled.toFixed(2)}
           </span>
           <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '0.1rem' }}>
@@ -280,19 +439,61 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
             flexDirection: 'column',
           }}
         >
-          <span style={{ fontSize: '0.75rem', fontWeight: 600, color: metrics.totalUnpaid > 0 ? '#b45309' : 'var(--text-muted)', textTransform: 'uppercase' }}>
+          <span
+            style={{
+              fontSize: '0.75rem',
+              fontWeight: 600,
+              color: metrics.totalUnpaid > 0 ? '#b45309' : 'var(--text-muted)',
+              textTransform: 'uppercase',
+            }}
+          >
             Outstanding Unpaid
           </span>
-          <span style={{ fontSize: '1.4rem', fontWeight: 700, color: metrics.totalUnpaid > 0 ? '#d97706' : 'var(--text-muted)', marginTop: '0.2rem' }}>
+          <span
+            style={{
+              fontSize: '1.4rem',
+              fontWeight: 700,
+              color: metrics.totalUnpaid > 0 ? '#d97706' : 'var(--text-muted)',
+              marginTop: '0.2rem',
+            }}
+          >
             ${metrics.totalUnpaid.toFixed(2)}
           </span>
-          <span style={{ fontSize: '0.75rem', color: metrics.totalUnpaid > 0 ? '#b45309' : 'var(--text-muted)', marginTop: '0.1rem' }}>
+          <span
+            style={{
+              fontSize: '0.75rem',
+              color: metrics.totalUnpaid > 0 ? '#b45309' : 'var(--text-muted)',
+              marginTop: '0.1rem',
+            }}
+          >
             {metrics.totalUnpaid > 0 ? 'Pending payment' : 'All accounts settled'}
           </span>
+          {metrics.manageableUnpaidCount > 0 && (
+            <button
+              type="button"
+              onClick={handleMarkAllPaid}
+              disabled={markingAllPaid || loading}
+              style={{
+                marginTop: '0.45rem',
+                alignSelf: 'flex-start',
+                backgroundColor: '#16a34a',
+                color: 'white',
+                border: 'none',
+                borderRadius: '4px',
+                padding: '0.28rem 0.6rem',
+                fontSize: '0.78rem',
+                fontWeight: 600,
+                cursor: markingAllPaid || loading ? 'not-allowed' : 'pointer',
+                opacity: markingAllPaid || loading ? 0.65 : 1,
+              }}
+            >
+              {markingAllPaid ? 'Saving...' : '✓ Mark All Paid'}
+            </button>
+          )}
         </div>
       </div>
 
-      {/* Filters and Search Bar */}
+      {/* Filters & Search */}
       <div
         style={{
           display: 'flex',
@@ -303,57 +504,72 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
           backgroundColor: '#ffffff',
         }}
       >
-        <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={() => setStatusFilter('all')}
+            onClick={() => setFilterStatus('all')}
             style={{
               padding: '0.35rem 0.65rem',
               borderRadius: '4px',
               fontSize: '0.8rem',
               fontWeight: 600,
               border: '1px solid var(--border)',
-              backgroundColor: statusFilter === 'all' ? 'var(--primary)' : 'white',
-              color: statusFilter === 'all' ? 'white' : 'var(--text)',
+              backgroundColor: filterStatus === 'all' ? 'var(--primary)' : 'white',
+              color: filterStatus === 'all' ? 'white' : 'var(--text)',
               cursor: 'pointer',
             }}
           >
-            All Visits ({history.length})
+            All ({records.length})
           </button>
           <button
             type="button"
-            onClick={() => setStatusFilter('done')}
+            onClick={() => setFilterStatus('done')}
             style={{
               padding: '0.35rem 0.65rem',
               borderRadius: '4px',
               fontSize: '0.8rem',
               fontWeight: 600,
               border: '1px solid var(--border)',
-              backgroundColor: statusFilter === 'done' ? 'var(--success)' : 'white',
-              color: statusFilter === 'done' ? 'white' : 'var(--text)',
+              backgroundColor: filterStatus === 'done' ? 'var(--success)' : 'white',
+              color: filterStatus === 'done' ? 'white' : 'var(--text)',
               cursor: 'pointer',
             }}
           >
-            ✓ Done ({history.filter((r) => r.status === 'done').length})
+            ✓ Done ({records.filter((r) => r.status === 'done').length})
           </button>
           <button
             type="button"
-            onClick={() => setStatusFilter('notDone')}
+            onClick={() => setFilterStatus('unpaid')}
             style={{
               padding: '0.35rem 0.65rem',
               borderRadius: '4px',
               fontSize: '0.8rem',
               fontWeight: 600,
               border: '1px solid var(--border)',
-              backgroundColor: statusFilter === 'notDone' ? 'var(--warning)' : 'white',
-              color: statusFilter === 'notDone' ? 'white' : 'var(--text)',
+              backgroundColor: filterStatus === 'unpaid' ? '#d97706' : 'white',
+              color: filterStatus === 'unpaid' ? 'white' : 'var(--text)',
               cursor: 'pointer',
             }}
           >
-            ✕ Skipped ({history.filter((r) => r.status === 'notDone').length})
+            ⚠ Unpaid ({metrics.unpaidCount})
+          </button>
+          <button
+            type="button"
+            onClick={() => setFilterStatus('notDone')}
+            style={{
+              padding: '0.35rem 0.65rem',
+              borderRadius: '4px',
+              fontSize: '0.8rem',
+              fontWeight: 600,
+              border: '1px solid var(--border)',
+              backgroundColor: filterStatus === 'notDone' ? 'var(--warning)' : 'white',
+              color: filterStatus === 'notDone' ? 'white' : 'var(--text)',
+              cursor: 'pointer',
+            }}
+          >
+            ✕ Skipped ({records.filter((r) => r.status === 'notDone').length})
           </button>
         </div>
-
         <input
           type="text"
           placeholder="Search round, note, invoice..."
@@ -371,7 +587,7 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
         />
       </div>
 
-      {/* History Items List */}
+      {/* Records List */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '2rem 1rem', color: 'var(--text-muted)' }}>
           Loading clean history...
@@ -388,24 +604,39 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
           }}
         >
           <div style={{ fontSize: '1.1rem', fontWeight: 600, marginBottom: '0.3rem', color: 'var(--text)' }}>
-            {history.length === 0 ? 'No clean history recorded yet' : 'No matching records found'}
+            {records.length === 0 ? 'No clean history recorded yet' : 'No matching records found'}
           </div>
           <p style={{ margin: 0, fontSize: '0.85rem' }}>
-            {history.length === 0
-              ? 'When this business is cleaned or visited during a daily run (Today\'s Run), the visit records will appear here.'
+            {records.length === 0
+              ? "When this business is cleaned or visited during a daily run (Today's Run), the visit records will appear here."
               : 'Try selecting a different filter or clearing your search query.'}
           </p>
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-          {filteredRecords.map((record) => {
-            const isDone = record.status === 'done';
-            const isNotDone = record.status === 'notDone';
-            const roundLabel = record.roundId && ROUND_NAMES[record.roundId] ? ROUND_NAMES[record.roundId] : record.roundId;
+          {filteredRecords.map((rec) => {
+            const isDone = rec.status === 'done';
+            const isNotDone = rec.status === 'notDone';
+            const roundLabel = rec.roundId && ROUND_NAMES[rec.roundId] ? ROUND_NAMES[rec.roundId] : rec.roundId;
+            const ownerEmail = resolveDayContractorEmail(
+              { id: rec.dayId, contractorEmail: rec.contractorEmail },
+              settings
+            );
+            const isOwn = Boolean(currentUserEmail && ownerEmail === currentUserEmail);
+            const canManage = isAdmin || isOwn;
+            const contractorName = resolveDayContractorName(
+              {
+                id: rec.dayId,
+                contractorEmail: rec.contractorEmail,
+                contractorName: rec.contractorName,
+              },
+              settings
+            );
+            const showContractor = (isAdmin && !soloMode) || !isOwn;
 
             return (
               <div
-                key={record.id}
+                key={rec.id}
                 style={{
                   border: '1px solid var(--border)',
                   borderLeft: `4px solid ${isDone ? 'var(--success)' : isNotDone ? 'var(--warning)' : '#9e9e9e'}`,
@@ -418,7 +649,7 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                   boxShadow: '0 1px 2px rgba(0,0,0,0.03)',
                 }}
               >
-                {/* Header row: Date, Round, Status, Amount */}
+                {/* Row Header */}
                 <div
                   style={{
                     display: 'flex',
@@ -431,9 +662,9 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                   <div>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 700, fontSize: '1rem', color: 'var(--text)' }}>
-                        {formatDateDisplay(record.date)}
+                        {formatDateDisplay(rec.date)}
                       </span>
-                      {record.date && (
+                      {rec.date && (
                         <span
                           style={{
                             fontSize: '0.75rem',
@@ -443,11 +674,10 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                             borderRadius: '4px',
                           }}
                         >
-                          {formatRelativeTime(record.date)}
+                          {formatRelativeTime(rec.date)}
                         </span>
                       )}
-
-                      {record.roundId && (
+                      {rec.roundId && (
                         <span
                           style={{
                             backgroundColor: '#e3f2fd',
@@ -459,11 +689,10 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                           }}
                           title={roundLabel}
                         >
-                          {record.roundId}
+                          {rec.roundId}
                         </span>
                       )}
-
-                      {record.isExtra && (
+                      {rec.isExtra && (
                         <span
                           style={{
                             backgroundColor: '#fef3c7',
@@ -477,16 +706,38 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                           Extra Job
                         </span>
                       )}
+                      {showContractor && (
+                        <span
+                          style={{
+                            backgroundColor: '#ede9fe',
+                            color: '#5b21b6',
+                            fontWeight: 600,
+                            fontSize: '0.72rem',
+                            padding: '0.1rem 0.45rem',
+                            borderRadius: '999px',
+                          }}
+                        >
+                          {isAdmin ? `👷 ${contractorName}` : `👷 Done by ${contractorName}`}
+                        </span>
+                      )}
                     </div>
-
-                    {record.group && (
+                    {rec.group && (
                       <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.2rem' }}>
-                        Group: <strong>{record.group}</strong>
+                        Group: <strong>{rec.group}</strong>
                       </div>
                     )}
                   </div>
 
-                  <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '0.2rem' }}>
+                  {/* Right Status & Price */}
+                  <div
+                    style={{
+                      textAlign: 'right',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'flex-end',
+                      gap: '0.2rem',
+                    }}
+                  >
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       {isDone ? (
                         <span
@@ -528,21 +779,25 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                           Pending
                         </span>
                       )}
-
-                      <span style={{ fontSize: '1.15rem', fontWeight: 700, color: isDone ? 'var(--success)' : 'var(--text)' }}>
-                        ${record.amount.toFixed(2)}
+                      <span
+                        style={{
+                          fontSize: '1.15rem',
+                          fontWeight: 700,
+                          color: isDone ? 'var(--success)' : 'var(--text)',
+                        }}
+                      >
+                        ${rec.amount.toFixed(2)}
                       </span>
                     </div>
-
-                    {isNotDone && record.notDoneReason && (
+                    {isNotDone && rec.notDoneReason && (
                       <span style={{ fontSize: '0.78rem', color: '#c2410c', fontWeight: 500 }}>
-                        Reason: {REASON_LABELS[record.notDoneReason] || record.notDoneReason}
+                        Reason: {NOT_DONE_REASON_LABELS[rec.notDoneReason] || rec.notDoneReason}
                       </span>
                     )}
                   </div>
                 </div>
 
-                {/* Badges row: Payment, Paid status, Doc number */}
+                {/* Metadata Badges */}
                 <div
                   style={{
                     display: 'flex',
@@ -562,38 +817,83 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                       fontWeight: 500,
                     }}
                   >
-                    💳 {record.payment}
+                    💳 {rec.payment}
                   </span>
 
-                  {isDone && (
-                    record.paid && !record.unpaid ? (
-                      <span
-                        style={{
-                          backgroundColor: '#dcfce7',
-                          color: '#166534',
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          fontWeight: 600,
-                        }}
-                      >
-                        ✓ Paid
-                      </span>
-                    ) : isRecordUnpaid(record) ? (
-                      <span
-                        style={{
-                          backgroundColor: '#fef3c7',
-                          color: '#92400e',
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          fontWeight: 600,
-                        }}
-                      >
-                        ⚠ Unpaid
-                      </span>
-                    ) : null
-                  )}
+                  {isDone &&
+                    (rec.paid && !rec.unpaid ? (
+                      <>
+                        <span
+                          style={{
+                            backgroundColor: '#dcfce7',
+                            color: '#166534',
+                            padding: '0.15rem 0.45rem',
+                            borderRadius: '4px',
+                            fontWeight: 600,
+                          }}
+                        >
+                          ✓ Paid
+                        </span>
+                        {rec.dayId && canManage && (
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePaid(rec, false)}
+                            disabled={Boolean(updatingIds[rec.id]) || markingAllPaid}
+                            style={{
+                              backgroundColor: 'white',
+                              color: '#475569',
+                              border: '1px solid var(--border)',
+                              borderRadius: '4px',
+                              padding: '0.15rem 0.45rem',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              cursor: updatingIds[rec.id] || markingAllPaid ? 'not-allowed' : 'pointer',
+                              opacity: updatingIds[rec.id] || markingAllPaid ? 0.6 : 1,
+                            }}
+                            title="Revert paid status back to unpaid"
+                          >
+                            Mark Unpaid
+                          </button>
+                        )}
+                      </>
+                    ) : isUnpaid(rec) ? (
+                      <>
+                        <span
+                          style={{
+                            backgroundColor: '#fef3c7',
+                            color: '#92400e',
+                            padding: '0.15rem 0.45rem',
+                            borderRadius: '4px',
+                            fontWeight: 600,
+                          }}
+                        >
+                          ⚠ Unpaid
+                        </span>
+                        {rec.dayId && canManage && (
+                          <button
+                            type="button"
+                            onClick={() => handleTogglePaid(rec, true)}
+                            disabled={Boolean(updatingIds[rec.id]) || markingAllPaid}
+                            style={{
+                              backgroundColor: '#16a34a',
+                              color: 'white',
+                              border: 'none',
+                              borderRadius: '4px',
+                              padding: '0.15rem 0.5rem',
+                              fontSize: '0.75rem',
+                              fontWeight: 600,
+                              cursor: updatingIds[rec.id] || markingAllPaid ? 'not-allowed' : 'pointer',
+                              opacity: updatingIds[rec.id] || markingAllPaid ? 0.6 : 1,
+                            }}
+                            title="Mark this visit as paid"
+                          >
+                            ✓ Mark Paid
+                          </button>
+                        )}
+                      </>
+                    ) : null)}
 
-                  {record.docNumber && (
+                  {rec.docNumber && (
                     <span
                       style={{
                         backgroundColor: '#e0f2fe',
@@ -602,29 +902,29 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                         borderRadius: '4px',
                         fontWeight: 600,
                       }}
-                      title={`${record.docType || 'Document'}: ${record.docNumber}`}
+                      title={`${rec.docType || 'Document'}: ${rec.docNumber}`}
                     >
-                      📄 {record.docNumber}
-                      {record.emailStatus === 'sent' && ' (✉ Sent)'}
-                      {record.emailStatus === 'error' && ' (✉ Error)'}
+                      📄 {rec.docNumber}
+                      {rec.emailStatus === 'sent' && ' (✉ Sent)'}
+                      {rec.emailStatus === 'error' && ' (✉ Error)'}
                     </span>
                   )}
 
-                  {(record.frequency || record.jobDescription) && (
+                  {(rec.frequency || rec.jobDescription) && (
                     <span style={{ color: 'var(--text-muted)', fontSize: '0.78rem' }}>
-                      {record.frequency && (
+                      {rec.frequency && (
                         <>
-                          Freq: <strong>{record.frequency}</strong>
+                          Freq: <strong>{rec.frequency}</strong>
                         </>
                       )}
-                      {record.frequency && record.jobDescription && ' • '}
-                      {record.jobDescription && <strong>{record.jobDescription}</strong>}
+                      {rec.frequency && rec.jobDescription && ' • '}
+                      {rec.jobDescription && <strong>{rec.jobDescription}</strong>}
                     </span>
                   )}
                 </div>
 
-                {/* Notes row if present */}
-                {record.note && (
+                {/* Note Box */}
+                {rec.note && (
                   <div
                     style={{
                       backgroundColor: '#f8fafc',
@@ -635,11 +935,11 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                       borderRadius: '0 4px 4px 0',
                     }}
                   >
-                    <strong>Note:</strong> {record.note}
+                    <strong>Note:</strong> {rec.note}
                   </div>
                 )}
 
-                {/* Footer action row */}
+                {/* Footer & Deep-Link */}
                 <div
                   style={{
                     display: 'flex',
@@ -652,13 +952,14 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                   }}
                 >
                   <span>
-                    {record.updatedBy ? `Updated by ${record.updatedBy}` : ''}
+                    {canManage && rec.updatedBy
+                      ? `Updated by ${formatUserDisplayName(rec.updatedBy, settings)}`
+                      : ''}
                   </span>
-
-                  {record.dayId && (
+                  {rec.dayId && canManage && (
                     <button
                       type="button"
-                      onClick={() => handleDayClick(record.dayId)}
+                      onClick={() => handleOpenDay(rec.dayId)}
                       style={{
                         background: 'none',
                         border: 'none',
@@ -672,7 +973,7 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
                         gap: '0.25rem',
                       }}
                     >
-                      View Day Run ({record.dayId}) →
+                      View Day Run ({rec.dayId}) →
                     </button>
                   )}
                 </div>
