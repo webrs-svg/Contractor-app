@@ -119,6 +119,7 @@ export interface Visit {
   frequency?: string;
   followUp?: boolean;
   prevLastDoneDate?: string;
+  reboundUpdated?: boolean;
   noteId?: string;
   lastModifiedBy?: string;
   lastModifiedAt?: number;

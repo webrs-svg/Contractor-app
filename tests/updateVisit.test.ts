@@ -144,7 +144,7 @@ describe('updateVisit fast path and offline safety', () => {
     warnSpy.mockRestore();
   });
 
-  it('clears doneAt and prevLastDoneDate with deleteField when reverting done -> pending', async () => {
+  it('clears doneAt, prevLastDoneDate, and reboundUpdated with deleteField when reverting done -> pending', async () => {
     mockGetDoc.mockResolvedValueOnce({
       exists: () => true,
       data: () => ({ id: 're-1', businessId: '' }),
@@ -172,8 +172,37 @@ describe('updateVisit fast path and offline safety', () => {
         status: 'pending',
         doneAt: '__deleteField__',
         prevLastDoneDate: '__deleteField__',
+        reboundUpdated: '__deleteField__',
       })
     );
+  });
+
+  it('skips prevLastDoneDate capture and roundEntries sync when syncLastDoneDate is false', async () => {
+    await updateVisit(
+      '2026-12-14_sttnwndwcleaning-gmail-com_MON2',
+      'extra-1',
+      { status: 'done' },
+      {
+        existingVisit: {
+          status: 'pending',
+          roundEntryId: 'HIPRT9i1ml6n7gqppOR9',
+          businessId: 'biz_laing_simmons_ropes_crossing_ropes_crossing',
+        },
+        dayDate: '2026-12-14',
+        currentLastDoneDate: '2026-09-28',
+        syncLastDoneDate: false,
+      }
+    );
+
+    expect(mockGetDoc).not.toHaveBeenCalled();
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDoc.mock.calls[0][1]).toEqual(
+      expect.objectContaining({
+        status: 'done',
+        doneAt: expect.any(Number),
+      })
+    );
+    expect(mockUpdateDoc.mock.calls[0][1]).not.toHaveProperty('prevLastDoneDate');
   });
 });
 

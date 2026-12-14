@@ -1,14 +1,32 @@
-import React, { useState } from 'react';
-import { PaymentType } from '../../types';
+import React, { useMemo, useState } from 'react';
+import { Business, PaymentType, RoundEntry } from '../../types';
+import { groupEntriesByJob, parseIntervalFrequency } from '../../lib/rounds';
 
 interface ExtraJobModalProps {
+  businesses?: Business[];
+  roundEntries?: RoundEntry[];
   onClose: () => void;
   onSubmit: (data: {
     name: string;
     price: number;
     payment: PaymentType;
     jobDescription: string;
+    businessId?: string;
+    roundEntryId?: string;
+    jobId?: string;
+    frequency?: string;
   }) => Promise<void>;
+}
+
+interface ExtraJobSuggestion {
+  key: string;
+  business: Business;
+  roundEntryId?: string;
+  jobId?: string;
+  jobDescription: string;
+  price?: number;
+  frequency?: string;
+  isRebounding: boolean;
 }
 
 const PAYMENT_OPTIONS: { id: PaymentType; label: string }[] = [
@@ -20,6 +38,8 @@ const PAYMENT_OPTIONS: { id: PaymentType; label: string }[] = [
 ];
 
 export const ExtraJobModal: React.FC<ExtraJobModalProps> = ({
+  businesses,
+  roundEntries,
   onClose,
   onSubmit,
 }) => {
@@ -28,6 +48,94 @@ export const ExtraJobModal: React.FC<ExtraJobModalProps> = ({
   const [payment, setPayment] = useState<PaymentType>('cash');
   const [jobDescription, setJobDescription] = useState('');
   const [saving, setSaving] = useState(false);
+  const [linkedMeta, setLinkedMeta] = useState<{
+    businessId: string;
+    roundEntryId?: string;
+    jobId?: string;
+    frequency?: string;
+    label: string;
+  } | null>(null);
+
+  const catalog = useMemo<ExtraJobSuggestion[]>(() => {
+    if (!businesses || businesses.length === 0) return [];
+    const activeBiz = businesses.filter((b) => b.status !== 'removed');
+    const entriesByBiz = new Map<string, RoundEntry[]>();
+    for (const e of roundEntries || []) {
+      if (e.active === false || !e.businessId) continue;
+      const list = entriesByBiz.get(e.businessId) || [];
+      list.push(e);
+      entriesByBiz.set(e.businessId, list);
+    }
+
+    const list: ExtraJobSuggestion[] = [];
+    for (const b of activeBiz) {
+      const entries = entriesByBiz.get(b.id) || [];
+      const jobs = groupEntriesByJob(entries).filter((j) => j.active !== false);
+      if (jobs.length === 0) {
+        list.push({
+          key: `biz:${b.id}`,
+          business: b,
+          jobDescription: '',
+          isRebounding: false,
+        });
+      } else {
+        for (const job of jobs) {
+          const rep = job.entries.find((e) => e.active !== false) || job.entries[0];
+          const isRebounding = Boolean(
+            parseIntervalFrequency(job.customInterval) ??
+              parseIntervalFrequency(job.frequency) ??
+              parseIntervalFrequency(job.extraInfo)
+          );
+          list.push({
+            key: `job:${job.jobKey}`,
+            business: b,
+            roundEntryId: rep?.id,
+            ...(job.jobId ? { jobId: job.jobId } : {}),
+            jobDescription: job.jobDescription,
+            price: job.price,
+            frequency: job.customInterval || job.frequency,
+            isRebounding,
+          });
+        }
+      }
+    }
+    return list;
+  }, [businesses, roundEntries]);
+
+  const suggestions = useMemo(() => {
+    if (linkedMeta) return [];
+    const q = name.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const terms = q.split(/[^a-z0-9]+/).filter((t) => t.length >= 2);
+    if (terms.length === 0) return [];
+
+    return catalog
+      .filter((item) => {
+        const hay = `${item.business.name} ${item.business.suburb || ''} ${item.jobDescription}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      })
+      .sort((a, b) => {
+        if (a.isRebounding !== b.isRebounding) return a.isRebounding ? -1 : 1;
+        return a.business.name.localeCompare(b.business.name);
+      })
+      .slice(0, 5);
+  }, [catalog, name, linkedMeta]);
+
+  const handleSelectSuggestion = (s: ExtraJobSuggestion) => {
+    setName(s.business.name);
+    if (typeof s.price === 'number') {
+      setPrice(String(s.price));
+    }
+    setPayment(s.business.defaultPayment || 'cash');
+    setJobDescription(s.jobDescription || '');
+    setLinkedMeta({
+      businessId: s.business.id,
+      ...(s.roundEntryId ? { roundEntryId: s.roundEntryId } : {}),
+      ...(s.jobId ? { jobId: s.jobId } : {}),
+      ...(s.frequency ? { frequency: s.frequency } : {}),
+      label: s.jobDescription ? `${s.business.name} — ${s.jobDescription}` : s.business.name,
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -48,6 +156,14 @@ export const ExtraJobModal: React.FC<ExtraJobModalProps> = ({
         price: numPrice,
         payment,
         jobDescription: jobDescription.trim(),
+        ...(linkedMeta
+          ? {
+              businessId: linkedMeta.businessId,
+              ...(linkedMeta.roundEntryId ? { roundEntryId: linkedMeta.roundEntryId } : {}),
+              ...(linkedMeta.jobId ? { jobId: linkedMeta.jobId } : {}),
+              ...(linkedMeta.frequency ? { frequency: linkedMeta.frequency } : {}),
+            }
+          : {}),
       });
       onClose();
     } catch (err) {
@@ -86,6 +202,96 @@ export const ExtraJobModal: React.FC<ExtraJobModalProps> = ({
               required
               autoFocus
             />
+
+            {linkedMeta && (
+              <div
+                style={{
+                  marginTop: '0.4rem',
+                  padding: '0.35rem 0.6rem',
+                  borderRadius: '6px',
+                  backgroundColor: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                  color: '#166534',
+                  fontSize: '0.8rem',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem',
+                }}
+              >
+                <span>Linked to existing shop: <strong>{linkedMeta.label}</strong></span>
+                <button
+                  type="button"
+                  onClick={() => setLinkedMeta(null)}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: '#15803d',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                    fontSize: '0.78rem',
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            {suggestions.length > 0 && (
+              <div
+                style={{
+                  marginTop: '0.4rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.35rem',
+                  padding: '0.45rem',
+                  borderRadius: '8px',
+                  border: '1px solid #cbd5e1',
+                  backgroundColor: '#f8fafc',
+                }}
+              >
+                <div style={{ fontSize: '0.75rem', fontWeight: 600, color: '#64748b' }}>
+                  Existing shop/job matches (tap to link, or keep typing for one-off):
+                </div>
+                {suggestions.map((s) => (
+                  <button
+                    key={s.key}
+                    type="button"
+                    onClick={() => handleSelectSuggestion(s)}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '0.5rem',
+                      padding: '0.45rem 0.6rem',
+                      borderRadius: '6px',
+                      border: '1px solid #e2e8f0',
+                      backgroundColor: '#ffffff',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                    }}
+                  >
+                    <div style={{ flex: 1 }}>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#0f172a' }}>
+                        {s.business.name}
+                        {s.jobDescription ? ` — ${s.jobDescription}` : ''}
+                      </div>
+                      {s.isRebounding && s.frequency && (
+                        <div style={{ fontSize: '0.74rem', color: '#5b21b6' }}>
+                          ⏱ {s.frequency}
+                        </div>
+                      )}
+                    </div>
+                    {typeof s.price === 'number' && (
+                      <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#0f172a' }}>
+                        ${s.price.toFixed(2)}
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="run-field" style={{ marginBottom: '0.9rem' }}>

@@ -30,6 +30,7 @@ export {
   watchDay,
   watchVisits,
   watchDaysForDate,
+  updateJobLastDoneDate,
   updateVisit,
   addExtraVisit,
   addOnRequestVisit,

@@ -1,20 +1,54 @@
 import React, { useState, useMemo } from 'react';
-import { Business } from '../../types';
+import { Business, RoundEntry } from '../../types';
+import { BusinessJobGroup, groupEntriesByJob, parseIntervalFrequency } from '../../lib/rounds';
+
+export interface OnRequestJobSelection {
+  roundEntryId?: string;
+  jobId?: string;
+  jobDescription?: string;
+  price?: number;
+  frequency?: string;
+  group?: string;
+}
 
 interface OnRequestModalProps {
   businesses: Business[];
-  onSelect: (businessId: string) => Promise<void>;
+  roundEntries?: RoundEntry[];
+  onSelect: (businessId: string, jobSelection?: OnRequestJobSelection) => Promise<void>;
   onClose: () => void;
 }
 
 export const OnRequestModal: React.FC<OnRequestModalProps> = ({
   businesses,
+  roundEntries,
   onSelect,
   onClose,
 }) => {
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<'onRequest' | 'all'>('onRequest');
   const [addingId, setAddingId] = useState<string | null>(null);
+  const [expandedBizId, setExpandedBizId] = useState<string | null>(null);
+
+  const jobsByBusinessId = useMemo(() => {
+    const map = new Map<string, BusinessJobGroup[]>();
+    if (!roundEntries || roundEntries.length === 0) return map;
+
+    const entriesByBiz = new Map<string, RoundEntry[]>();
+    for (const e of roundEntries) {
+      if (e.active === false || !e.businessId) continue;
+      const list = entriesByBiz.get(e.businessId) || [];
+      list.push(e);
+      entriesByBiz.set(e.businessId, list);
+    }
+
+    for (const [bizId, entries] of entriesByBiz.entries()) {
+      const jobs = groupEntriesByJob(entries).filter((j) => j.active !== false);
+      if (jobs.length > 0) {
+        map.set(bizId, jobs);
+      }
+    }
+    return map;
+  }, [roundEntries]);
 
   const onRequestBusinesses = useMemo(
     () => businesses.filter((b) => b.status === 'onRequest'),
@@ -57,10 +91,10 @@ export const OnRequestModal: React.FC<OnRequestModalProps> = ({
     });
   }, [search, tab, onRequestBusinesses, activeBusinesses]);
 
-  const handlePick = async (id: string) => {
+  const handlePick = async (id: string, jobSelection?: OnRequestJobSelection) => {
     setAddingId(id);
     try {
-      await onSelect(id);
+      await onSelect(id, jobSelection);
       onClose();
     } catch (err: any) {
       console.error('Failed to add on-request visit:', err);
@@ -70,6 +104,32 @@ export const OnRequestModal: React.FC<OnRequestModalProps> = ({
     }
   };
 
+  const toSelection = (job: BusinessJobGroup): OnRequestJobSelection => {
+    const rep = job.entries.find((e) => e.active !== false) || job.entries[0];
+    return {
+      roundEntryId: rep?.id,
+      ...(job.jobId ? { jobId: job.jobId } : {}),
+      jobDescription: job.jobDescription,
+      price: job.price,
+      frequency: job.customInterval || job.frequency,
+      ...(job.group ? { group: job.group } : {}),
+    };
+  };
+
+  const handleRowClick = (b: Business) => {
+    if (addingId) return;
+    const jobs = jobsByBusinessId.get(b.id) || [];
+    if (jobs.length >= 2) {
+      setExpandedBizId((prev) => (prev === b.id ? null : b.id));
+      return;
+    }
+    if (jobs.length === 1) {
+      void handlePick(b.id, toSelection(jobs[0]));
+      return;
+    }
+    void handlePick(b.id);
+  };
+
   return (
     <div className="run-modal-overlay" onClick={onClose}>
       <div className="run-modal-content" onClick={(e) => e.stopPropagation()}>
@@ -77,7 +137,7 @@ export const OnRequestModal: React.FC<OnRequestModalProps> = ({
           <div>
             <h3 className="run-modal-title">Pick From On-Request List</h3>
             <div style={{ fontSize: '0.85rem', color: '#6c757d' }}>
-              Select a business to add to today's run
+              Select a business to add to today&apos;s run
             </div>
           </div>
           <button
@@ -145,65 +205,153 @@ export const OnRequestModal: React.FC<OnRequestModalProps> = ({
                 : 'No matching businesses found.'}
             </div>
           ) : (
-            filteredBusinesses.map((b) => (
-              <div
-                key={b.id}
-                onClick={() => !addingId && handlePick(b.id)}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  padding: '0.75rem',
-                  borderBottom: '1px solid #edf2f7',
-                  cursor: addingId ? 'default' : 'pointer',
-                  backgroundColor: addingId === b.id ? '#e8f5e9' : 'transparent',
-                }}
-              >
-                <div style={{ flex: 1, marginRight: '0.5rem' }}>
-                  <div style={{ fontWeight: 600, fontSize: '0.98rem', color: '#212529' }}>
-                    {b.name}
+            filteredBusinesses.map((b) => {
+              const jobs = jobsByBusinessId.get(b.id) || [];
+              const hasMultiJobs = jobs.length >= 2;
+              const isExpanded = expandedBizId === b.id;
+
+              return (
+                <div key={b.id} style={{ borderBottom: '1px solid #edf2f7' }}>
+                  <div
+                    onClick={() => handleRowClick(b)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '0.75rem',
+                      cursor: addingId ? 'default' : 'pointer',
+                      backgroundColor: addingId === b.id ? '#e8f5e9' : 'transparent',
+                    }}
+                  >
+                    <div style={{ flex: 1, marginRight: '0.5rem' }}>
+                      <div style={{ fontWeight: 600, fontSize: '0.98rem', color: '#212529' }}>
+                        {b.name}
+                      </div>
+                      <div style={{ fontSize: '0.8rem', color: '#6c757d' }}>
+                        {b.suburb || ''} {b.street ? `• ${b.street}` : ''}
+                      </div>
+                      {(b.statusNote || b.permanentNotes) && (
+                        <div
+                          style={{
+                            fontSize: '0.75rem',
+                            color: '#d97706',
+                            marginTop: '0.15rem',
+                            fontWeight: 500,
+                          }}
+                        >
+                          📝 {b.statusNote || b.permanentNotes}
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                      <span
+                        className="badge"
+                        style={{
+                          background: b.status === 'onRequest' ? '#fff3e0' : '#e8f5e9',
+                          color: b.status === 'onRequest' ? '#e65100' : '#2e7d32',
+                        }}
+                      >
+                        {b.status === 'onRequest' ? 'On Request' : 'Active'}
+                      </span>
+                      <span className={`badge badge-${b.defaultPayment || 'cash'}`}>
+                        {(b.defaultPayment || 'cash').toUpperCase()}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: '0.3rem 0.6rem', fontSize: '0.8rem', marginLeft: '0.25rem' }}
+                        disabled={addingId === b.id}
+                      >
+                        {addingId === b.id
+                          ? 'Adding...'
+                          : hasMultiJobs
+                            ? isExpanded
+                              ? '▲ Jobs'
+                              : `▼ ${jobs.length} Jobs`
+                            : '+ Add'}
+                      </button>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '0.8rem', color: '#6c757d' }}>
-                    {b.suburb || ''} {b.street ? `• ${b.street}` : ''}
-                  </div>
-                  {(b.statusNote || b.permanentNotes) && (
+
+                  {hasMultiJobs && isExpanded && (
                     <div
                       style={{
-                        fontSize: '0.75rem',
-                        color: '#d97706',
-                        marginTop: '0.15rem',
-                        fontWeight: 500,
+                        padding: '0 0.75rem 0.75rem 1.25rem',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.4rem',
                       }}
                     >
-                      📝 {b.statusNote || b.permanentNotes}
+                      {jobs.map((job) => {
+                        const isRebounding = Boolean(
+                          parseIntervalFrequency(job.customInterval) ??
+                            parseIntervalFrequency(job.frequency) ??
+                            parseIntervalFrequency(job.extraInfo)
+                        );
+                        return (
+                          <button
+                            key={job.jobKey}
+                            type="button"
+                            onClick={() => void handlePick(b.id, toSelection(job))}
+                            disabled={Boolean(addingId)}
+                            style={{
+                              display: 'flex',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: '0.5rem',
+                              padding: '0.5rem 0.75rem',
+                              borderRadius: '8px',
+                              border: '1px solid #cbd5e1',
+                              backgroundColor: '#f8fafc',
+                              cursor: addingId ? 'default' : 'pointer',
+                              textAlign: 'left',
+                            }}
+                          >
+                            <div style={{ flex: 1 }}>
+                              <div style={{ fontWeight: 600, fontSize: '0.86rem', color: '#0f172a' }}>
+                                {job.jobDescription || 'Standard clean'}
+                              </div>
+                              <div style={{ fontSize: '0.76rem', color: isRebounding ? '#5b21b6' : '#475569' }}>
+                                {isRebounding ? `⏱ ${job.customInterval || job.frequency}` : job.frequency || 'Scheduled'}
+                                {job.lastDoneDate ? ` • Last: ${job.lastDoneDate}` : ''}
+                              </div>
+                            </div>
+                            <div style={{ fontWeight: 700, fontSize: '0.86rem', color: '#0f172a' }}>
+                              ${job.price.toFixed(2)}
+                            </div>
+                          </button>
+                        );
+                      })}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void handlePick(b.id, {
+                            jobDescription: '',
+                            price: 0,
+                            frequency: 'On Request',
+                          })
+                        }
+                        disabled={Boolean(addingId)}
+                        style={{
+                          padding: '0.45rem 0.75rem',
+                          borderRadius: '8px',
+                          border: '1px dashed #94a3b8',
+                          backgroundColor: '#ffffff',
+                          color: '#475569',
+                          fontSize: '0.82rem',
+                          fontWeight: 600,
+                          textAlign: 'left',
+                          cursor: addingId ? 'default' : 'pointer',
+                        }}
+                      >
+                        + General / Other clean (not listed above)
+                      </button>
                     </div>
                   )}
                 </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
-                  <span
-                    className="badge"
-                    style={{
-                      background: b.status === 'onRequest' ? '#fff3e0' : '#e8f5e9',
-                      color: b.status === 'onRequest' ? '#e65100' : '#2e7d32',
-                    }}
-                  >
-                    {b.status === 'onRequest' ? 'On Request' : 'Active'}
-                  </span>
-                  <span className={`badge badge-${b.defaultPayment || 'cash'}`}>
-                    {(b.defaultPayment || 'cash').toUpperCase()}
-                  </span>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    style={{ padding: '0.3rem 0.6rem', fontSize: '0.8rem', marginLeft: '0.25rem' }}
-                    disabled={addingId === b.id}
-                  >
-                    {addingId === b.id ? 'Adding...' : '+ Add'}
-                  </button>
-                </div>
-              </div>
-            ))
+              );
+            })
           )}
         </div>
 

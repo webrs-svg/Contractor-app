@@ -12,6 +12,7 @@ import {
   setDayClosed,
   startDay,
   syncNotesForVisit,
+  updateJobLastDoneDate,
   updateVisit,
   watchAllRoundEntries,
   watchBusinesses,
@@ -28,6 +29,8 @@ import {
 import { parseEmails } from '../lib/documents';
 import {
   assignJobKeys,
+  findMatchingReboundingJobs,
+  ReboundingJobMatch,
   ROUND_NAMES,
   selectDueEntries,
   sortVisitsByRoundOrder,
@@ -40,6 +43,7 @@ import {
   describeRoundAssignment,
   getAssignedRoundsForUser,
   getEffectiveUsers,
+  getTodayIsoDate,
   getUserProfile,
   isUserAdmin,
   isUserOnLeave,
@@ -56,7 +60,8 @@ import {
 } from '../lib/visitSummary';
 import { Business, Day, RoundEntry, RoundId, Settings, Visit } from '../types';
 import { ExtraJobModal } from '../components/run/ExtraJobModal';
-import { OnRequestModal } from '../components/run/OnRequestModal';
+import { OnRequestJobSelection, OnRequestModal } from '../components/run/OnRequestModal';
+import { ReboundUpdateModal } from '../components/run/ReboundUpdateModal';
 import { TotalsBanner } from '../components/run/TotalsBanner';
 import { VisitDetailModal } from '../components/run/VisitDetailModal';
 import { VisitRow } from '../components/run/VisitRow';
@@ -163,6 +168,10 @@ export const TodayRun: React.FC = () => {
   const [showOnRequestModal, setShowOnRequestModal] = useState<boolean>(false);
   const [sendingEmailIds, setSendingEmailIds] = useState<Set<string>>(new Set());
   const [togglingVisitIds, setTogglingVisitIds] = useState<Set<string>>(new Set());
+  const [reboundPrompt, setReboundPrompt] = useState<{
+    visit: Visit;
+    matches: ReboundingJobMatch[];
+  } | null>(null);
   const lastToggleAtRef = useRef<Map<string, number>>(new Map());
   const toggleTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
@@ -731,11 +740,31 @@ export const TodayRun: React.FC = () => {
         status: 'done',
         amount: typeof v.amount === 'number' ? v.amount : v.price,
       };
-      await updateVisit(dayId, v.id, {
-        status: 'done',
-        amount: visitToSend.amount,
-        payment: visitToSend.payment,
-      });
+      await updateVisit(
+        dayId,
+        v.id,
+        {
+          status: 'done',
+          amount: visitToSend.amount,
+          payment: visitToSend.payment,
+        },
+        {
+          existingVisit: v,
+          dayDate: date,
+          syncLastDoneDate: !v.isExtra,
+        }
+      );
+      if (v.isExtra && !v.reboundUpdated) {
+        const matches = findMatchingReboundingJobs({
+          visit: visitToSend,
+          visitDate: date,
+          businesses,
+          allEntries,
+        });
+        if (matches.length > 0) {
+          setReboundPrompt({ visit: visitToSend, matches });
+        }
+      }
     } else if (typeof v.amount === 'number' || v.payment) {
       await updateVisit(dayId, v.id, {
         amount: typeof v.amount === 'number' ? v.amount : v.price,
@@ -780,7 +809,9 @@ export const TodayRun: React.FC = () => {
   );
 
   const dueEntries = useMemo(() => {
-    return selectDueEntries(allEntries, roundId, date, true).sort(
+    const todayIso = getTodayIsoDate();
+    const refDate = date <= todayIso ? date : todayIso;
+    return selectDueEntries(allEntries, roundId, date, true, refDate).sort(
       (a, b) => (a.order ?? 0) - (b.order ?? 0)
     );
   }, [allEntries, roundId, date]);
@@ -818,6 +849,42 @@ export const TodayRun: React.FC = () => {
     }
   };
 
+  const maybePromptReboundUpdate = (visit: Visit) => {
+    if (!visit.isExtra || visit.reboundUpdated) return;
+    const matches = findMatchingReboundingJobs({
+      visit,
+      visitDate: date,
+      businesses,
+      allEntries,
+    });
+    if (matches.length > 0) {
+      setReboundPrompt({ visit, matches });
+    }
+  };
+
+  const handleConfirmReboundUpdate = async (match: ReboundingJobMatch) => {
+    if (!dayId || !reboundPrompt) return;
+    await updateJobLastDoneDate(match.representativeEntryId, date);
+    await updateVisit(
+      dayId,
+      reboundPrompt.visit.id,
+      {
+        reboundUpdated: true,
+        prevLastDoneDate: match.currentLastDoneDate,
+        roundEntryId: match.representativeEntryId,
+        businessId: match.business.id,
+        ...(match.job.jobId ? { jobId: match.job.jobId } : {}),
+        ...(match.frequency ? { frequency: match.frequency } : {}),
+      },
+      {
+        existingVisit: reboundPrompt.visit,
+        dayDate: date,
+        syncLastDoneDate: false,
+      }
+    );
+    setReboundPrompt(null);
+  };
+
   const handleToggleDone = async (visit: Visit) => {
     if (!dayId) return;
     const now = Date.now();
@@ -844,7 +911,7 @@ export const TodayRun: React.FC = () => {
     toggleTimersRef.current.set(visit.id, timer);
 
     const resolvedEntry = resolveEntryForVisit(visit);
-    const syncOptions = {
+    const baseSyncOptions = {
       existingVisit: visit,
       dayDate: date,
       currentLastDoneDate: resolvedEntry?.lastDoneDate ?? '',
@@ -862,17 +929,24 @@ export const TodayRun: React.FC = () => {
           {
             status: 'pending',
           },
-          syncOptions
+          {
+            ...baseSyncOptions,
+            syncLastDoneDate: visit.isExtra ? Boolean(visit.reboundUpdated) : true,
+          }
         );
       } else {
         const patch = buildQuickDonePatch(visit, now);
-        await updateVisit(dayId, visit.id, patch, syncOptions);
+        await updateVisit(dayId, visit.id, patch, {
+          ...baseSyncOptions,
+          syncLastDoneDate: !visit.isExtra,
+        });
 
         const updatedVisit: Visit = {
           ...visit,
           ...patch,
         };
         handleAutoSendEmail(updatedVisit);
+        maybePromptReboundUpdate(updatedVisit);
       }
     } catch (err) {
       console.error('Failed to toggle visit:', err);
@@ -969,6 +1043,8 @@ export const TodayRun: React.FC = () => {
       }
     }
 
+    const isTransitioningToDone = currentVisit.status !== 'done' && patch.status === 'done';
+    const isRevertingFromDone = currentVisit.status === 'done' && patch.status !== 'done';
     const resolvedEntry = resolveEntryForVisit(currentVisit);
     await updateVisit(dayId, currentVisit.id, visitPatch, {
       existingVisit: currentVisit,
@@ -978,6 +1054,11 @@ export const TodayRun: React.FC = () => {
       onBackgroundError: (err: unknown) => {
         console.error('Background save detail sync error:', err);
       },
+      syncLastDoneDate: currentVisit.isExtra
+        ? isRevertingFromDone
+          ? Boolean(currentVisit.reboundUpdated)
+          : false
+        : true,
     });
 
     if (patch.saveToPermanentNotes && patch.note?.trim() && currentVisit.businessId) {
@@ -1009,6 +1090,9 @@ export const TodayRun: React.FC = () => {
         ...(createdNoteId ? { noteId: createdNoteId } : {}),
       };
       handleAutoSendEmail(updatedVisit);
+      if (currentVisit.isExtra && isTransitioningToDone) {
+        maybePromptReboundUpdate(updatedVisit);
+      }
     }
   };
 
@@ -1017,6 +1101,10 @@ export const TodayRun: React.FC = () => {
     price: number;
     payment: Visit['payment'];
     jobDescription?: string;
+    businessId?: string;
+    roundEntryId?: string;
+    jobId?: string;
+    frequency?: string;
   }) => {
     let targetDayId = dayId;
     if (!targetDayId) {
@@ -1030,7 +1118,12 @@ export const TodayRun: React.FC = () => {
       payment: job.payment,
       group: 'Extra Jobs',
       status: 'pending',
-      note: job.jobDescription || undefined,
+      ...(job.businessId ? { businessId: job.businessId } : {}),
+      ...(job.roundEntryId ? { roundEntryId: job.roundEntryId } : {}),
+      ...(job.jobId ? { jobId: job.jobId } : {}),
+      ...(job.frequency ? { frequency: job.frequency } : {}),
+      ...(job.roundEntryId && job.jobDescription ? { jobDescription: job.jobDescription } : {}),
+      note: !job.roundEntryId && job.jobDescription ? job.jobDescription : undefined,
       ...(contractorContext?.email
         ? { contractorEmail: contractorContext.email }
         : email
@@ -1039,13 +1132,20 @@ export const TodayRun: React.FC = () => {
     });
   };
 
-  const handleAddOnRequest = async (businessId: string) => {
+  const handleAddOnRequest = async (businessId: string, jobSelection?: OnRequestJobSelection) => {
     let targetDayId = dayId;
     if (!targetDayId) {
       targetDayId = await startDay(date, roundId, contractorContext);
       setDayId(targetDayId);
     }
-    await addOnRequestVisit(targetDayId, businessId);
+    await addOnRequestVisit(targetDayId, businessId, {
+      ...jobSelection,
+      ...(contractorContext?.email
+        ? { contractorEmail: contractorContext.email }
+        : email
+          ? { contractorEmail: email }
+          : {}),
+    });
   };
 
   const handleQuickUpdateEmail = async (v: Visit, business?: Business | null) => {
@@ -1503,6 +1603,8 @@ export const TodayRun: React.FC = () => {
 
       {showExtraModal && (
         <ExtraJobModal
+          businesses={businesses}
+          roundEntries={allEntries}
           onClose={() => setShowExtraModal(false)}
           onSubmit={handleAddExtraJob}
         />
@@ -1511,8 +1613,19 @@ export const TodayRun: React.FC = () => {
       {showOnRequestModal && (
         <OnRequestModal
           businesses={businesses}
+          roundEntries={allEntries}
           onSelect={handleAddOnRequest}
           onClose={() => setShowOnRequestModal(false)}
+        />
+      )}
+
+      {reboundPrompt && (
+        <ReboundUpdateModal
+          visitName={reboundPrompt.visit.name}
+          visitDate={date}
+          matches={reboundPrompt.matches}
+          onConfirmUpdate={handleConfirmReboundUpdate}
+          onSkip={() => setReboundPrompt(null)}
         />
       )}
     </div>

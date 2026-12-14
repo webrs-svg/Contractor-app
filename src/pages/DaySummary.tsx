@@ -12,6 +12,7 @@ import {
   setVisitPaidWithSync,
   syncNotesForVisit,
   updateDayContractorMeta,
+  updateJobLastDoneDate,
   updateNote,
   updateVisit,
   watchAllRoundEntries,
@@ -23,7 +24,12 @@ import {
 import { planDayEmails, resendVisitEmail, viewVisitPdf } from '../data/email';
 import { parseEmails } from '../lib/documents';
 import { exportDayToExcel } from '../lib/export';
-import { ROUND_NAMES, sortVisitsByRoundOrder } from '../lib/rounds';
+import {
+  findMatchingReboundingJobs,
+  ReboundingJobMatch,
+  ROUND_NAMES,
+  sortVisitsByRoundOrder,
+} from '../lib/rounds';
 import { dayTotals } from '../lib/totals';
 import {
   canUserAccessDay,
@@ -52,6 +58,7 @@ import {
   SummaryFilter,
 } from '../lib/visitSummary';
 import { Business, Day, Note, NotDoneReason, PaymentType, RoundEntry, Visit } from '../types';
+import { ReboundUpdateModal } from '../components/run/ReboundUpdateModal';
 import { SendEmailsModal } from '../components/run/SendEmailsModal';
 import { VisitDetailModal } from '../components/run/VisitDetailModal';
 import '../components/run/run.css';
@@ -588,6 +595,10 @@ export const DaySummary: React.FC = () => {
   const [showEmailModal, setShowEmailModal] = useState<boolean>(false);
   const [editingVisit, setEditingVisit] = useState<Visit | null>(null);
   const [resendingVisitId, setResendingVisitId] = useState<string | null>(null);
+  const [reboundPrompt, setReboundPrompt] = useState<{
+    visit: Visit;
+    matches: ReboundingJobMatch[];
+  } | null>(null);
 
   const [filter, setFilter] = useState<SummaryFilter>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -811,7 +822,55 @@ export const DaySummary: React.FC = () => {
       });
     }
 
-    await updateVisit(day.id, v.id, fullPatch);
+    const isTransitioningToDone = v.status !== 'done' && fullPatch.status === 'done';
+    const isRevertingFromDone =
+      v.status === 'done' && Boolean(fullPatch.status) && fullPatch.status !== 'done';
+
+    await updateVisit(day.id, v.id, fullPatch, {
+      existingVisit: v,
+      dayDate: day.date,
+      syncLastDoneDate: v.isExtra ? (isRevertingFromDone ? Boolean(v.reboundUpdated) : false) : true,
+    });
+
+    if (v.isExtra && isTransitioningToDone && !v.reboundUpdated) {
+      const updatedForMatch: Visit = {
+        ...v,
+        ...fullPatch,
+        status: 'done',
+      };
+      const matches = findMatchingReboundingJobs({
+        visit: updatedForMatch,
+        visitDate: day.date,
+        businesses,
+        allEntries,
+      });
+      if (matches.length > 0) {
+        setReboundPrompt({ visit: updatedForMatch, matches });
+      }
+    }
+  };
+
+  const handleConfirmReboundUpdate = async (match: ReboundingJobMatch) => {
+    if (!dayId || !day || !reboundPrompt) return;
+    await updateJobLastDoneDate(match.representativeEntryId, day.date);
+    await updateVisit(
+      dayId,
+      reboundPrompt.visit.id,
+      {
+        reboundUpdated: true,
+        prevLastDoneDate: match.currentLastDoneDate,
+        roundEntryId: match.representativeEntryId,
+        businessId: match.business.id,
+        ...(match.job.jobId ? { jobId: match.job.jobId } : {}),
+        ...(match.frequency ? { frequency: match.frequency } : {}),
+      },
+      {
+        existingVisit: reboundPrompt.visit,
+        dayDate: day.date,
+        syncLastDoneDate: false,
+      }
+    );
+    setReboundPrompt(null);
   };
 
   const handleTogglePaid = async (v: Visit, nextPaid: boolean) => {
@@ -2107,6 +2166,16 @@ export const DaySummary: React.FC = () => {
           profile={invoiceProfile}
           onClose={() => setShowEmailModal(false)}
           onSuccess={() => {}}
+        />
+      )}
+
+      {reboundPrompt && day && (
+        <ReboundUpdateModal
+          visitName={reboundPrompt.visit.name}
+          visitDate={day.date}
+          matches={reboundPrompt.matches}
+          onConfirmUpdate={handleConfirmReboundUpdate}
+          onSkip={() => setReboundPrompt(null)}
         />
       )}
     </div>

@@ -17,6 +17,7 @@ import {
   selectDueEntries,
   sortVisitsByRoundOrder,
   getUpcomingDueDates,
+  findMatchingReboundingJobs,
 } from './rounds';
 import { createMonthlyWorkbook, createBusinessesWorkbook } from './export';
 import { Business, Day, RoundEntry, Visit } from '../types';
@@ -405,9 +406,12 @@ describe('selectDueEntries', () => {
   it('shows the rebounding shop on MON3 (16 Nov) even with no MON3 entry', () => {
     expect(selectDueEntries(entries, 'MON3', '2026-11-16')).toHaveLength(1);
   });
-  it('does not show it on MON2 (9 Nov) or MON4 (23 Nov) when last done is 26 Oct', () => {
-    expect(selectDueEntries(entries, 'MON4', '2026-11-23')).toHaveLength(0);
-    expect(selectDueEntries(entries, 'MON2', '2026-11-09')).toHaveLength(0);
+  it('excludes future MON4 preview before due date and rebounds onto MON4 once overdue without duplicating MON5', () => {
+    expect(selectDueEntries(entries, 'MON2', '2026-11-09', false, '2026-11-01')).toHaveLength(0);
+    expect(selectDueEntries(entries, 'MON4', '2026-11-23', false, '2026-11-01')).toHaveLength(0);
+    expect(selectDueEntries(entries, 'MON4', '2026-11-23', false, '2026-11-17')).toHaveLength(1);
+    expect(selectDueEntries(entries, 'MON4', '2026-11-23')).toHaveLength(1);
+    expect(selectDueEntries(entries, 'MON5', '2026-11-30', false, '2026-11-17')).toHaveLength(0);
   });
 });
 
@@ -741,15 +745,245 @@ describe('selectDueEntries multi-job isolation (Laing & Simmons Ropes Crossing)'
     const mon2 = selectDueEntries(entries, 'MON2', '2026-11-09');
     expect(mon2.map((e) => e.jobDescription)).toEqual(['Front glass', 'Internal mirrors']);
 
-    // 2026-11-16 is MON3 (28 days after 2026-10-19) -> neither due
-    expect(selectDueEntries(entries, 'MON3', '2026-11-16')).toHaveLength(0);
+    // Previewing MON3 (2026-11-16) before 2026-11-09 has passed -> neither due
+    expect(selectDueEntries(entries, 'MON3', '2026-11-16', false, '2026-11-09')).toHaveLength(0);
 
-    // Next cycle anchored at 2026-11-09 -> 2026-11-30 is MON5 (21 days) -> only rebounding job due
-    const reboundOnly = selectDueEntries(
-      entries.map((e) => (e.jobId === 'job_rebound' ? { ...e, lastDoneDate: '2026-11-09' } : e)),
-      'MON5',
-      '2026-11-30'
+    // If 2026-11-09 was missed (lastDoneDate still 2026-10-19), ONLY the overdue rebounding job rebounds onto MON3
+    expect(
+      selectDueEntries(entries, 'MON3', '2026-11-16').map((e) => e.jobDescription)
+    ).toEqual(['Internal mirrors']);
+
+    // Once anchored at 2026-11-09 -> MON3 (2026-11-16) has neither due, and MON5 (2026-11-30, 21 days) has only rebounding job
+    const afterNov9 = entries.map((e) =>
+      e.jobId === 'job_rebound' ? { ...e, lastDoneDate: '2026-11-09' } : e
     );
+    expect(selectDueEntries(afterNov9, 'MON3', '2026-11-16')).toHaveLength(0);
+    const reboundOnly = selectDueEntries(afterNov9, 'MON5', '2026-11-30');
     expect(reboundOnly.map((e) => e.jobDescription)).toEqual(['Internal mirrors']);
   });
 });
+
+describe('Pinned schedule continuity, overdue rebound, and findMatchingReboundingJobs', () => {
+  it('keeps Every 3 Months on Monday Wk 4 pinned on MON4 even when done out of schedule', () => {
+    const freq = 'Every 3 Months on Monday Wk 4';
+    // Completed out of schedule on MON2 (2026-12-14)
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: '2026-12-14', targetDate: '2026-12-28' })
+    ).toBe(false);
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: '2026-12-14', targetDate: '2027-03-08' })
+    ).toBe(false); // MON2 March 2027
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: '2026-12-14', targetDate: '2027-03-22' })
+    ).toBe(true); // MON4 March 2027
+
+    // Even if completed late in December on Wednesday 2026-12-30, 3 months later stays March (not April)
+    const upcomingFromWed = getUpcomingDueDates({
+      frequency: freq,
+      lastDoneDate: '2026-12-30',
+      count: 2,
+    });
+    expect(upcomingFromWed.map((u) => u.date)).toEqual(['2027-03-22', '2027-06-28']);
+  });
+
+  it('rebounds missed month-pinned job onto subsequent pinned MON4 rounds without jumping to MON2', () => {
+    const freq = 'Every 3 Months on Monday Wk 4';
+    const lastDone = '2026-09-28'; // Due 2026-12-28
+
+    // Previewing 2027-01-25 while today is still 2026-12-14 -> not overdue yet
+    expect(
+      isJobDueOnDate({
+        frequency: freq,
+        lastDoneDate: lastDone,
+        targetDate: '2027-01-25',
+        referenceDate: '2026-12-14',
+      })
+    ).toBe(false);
+
+    // Once 2026-12-28 is missed, rebounds to 2027-01-25 (MON4) and 2027-02-22 (MON4)
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: lastDone, targetDate: '2027-01-25' })
+    ).toBe(true);
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: lastDone, targetDate: '2027-02-22' })
+    ).toBe(true);
+    // Does not rebound onto non-pinned MON2
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: lastDone, targetDate: '2027-01-11' })
+    ).toBe(false);
+  });
+
+  it('keeps weekday-pinned weekly rebound on its pinned weekday when cleaned out of schedule', () => {
+    const freq = 'Every 3 Weeks on Monday';
+    // Done early on Friday 2026-12-11 instead of Monday 2026-12-14
+    const upcoming = getUpcomingDueDates({
+      frequency: freq,
+      lastDoneDate: '2026-12-11',
+      count: 2,
+    });
+    expect(upcoming.map((u) => u.date)).toEqual(['2027-01-04', '2027-01-25']);
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: '2026-12-11', targetDate: '2027-01-04' })
+    ).toBe(true);
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: '2026-12-11', targetDate: '2027-01-01' })
+    ).toBe(false);
+
+    // Done one day late on Tuesday 2026-12-15
+    expect(
+      getUpcomingDueDates({ frequency: freq, lastDoneDate: '2026-12-15', count: 1 })[0]?.date
+    ).toBe('2027-01-04');
+    expect(
+      isJobDueOnDate({ frequency: freq, lastDoneDate: '2026-12-15', targetDate: '2027-01-04' })
+    ).toBe(true);
+  });
+
+  it('matches linked, same-business, and fuzzy unlinked rebounding jobs while filtering unrelated or newer ones', () => {
+    const businesses: Business[] = [
+      {
+        id: 'biz_ls_ropes',
+        name: 'Laing & Simmons Ropes Crossing',
+        suburb: 'Ropes Crossing',
+        defaultPayment: 'account',
+        status: 'active',
+        updatedAt: 1,
+        updatedBy: 'admin',
+      },
+      {
+        id: 'biz_kebab',
+        name: 'Ropes Crossing Kebab',
+        suburb: 'Ropes Crossing',
+        defaultPayment: 'cash',
+        status: 'active',
+        updatedAt: 1,
+        updatedBy: 'admin',
+      },
+    ];
+
+    const entries: RoundEntry[] = [
+      {
+        id: 'HIPRT9i1ml6n7gqppOR9',
+        businessId: 'biz_ls_ropes',
+        jobId: 'job_partitions',
+        roundId: 'MON4',
+        order: 18,
+        group: 'ROPES CROSSING',
+        jobDescription: 'Office partitions in/out',
+        frequency: 'Every 3 Months on Monday Wk 4',
+        irregular: false,
+        price: 30,
+        priceHistory: [],
+        lastDoneDate: '2026-09-28',
+        active: true,
+      },
+      {
+        id: 're_door_mon2',
+        businessId: 'biz_ls_ropes',
+        jobId: 'job_door',
+        roundId: 'MON2',
+        order: 16,
+        group: 'ROPES CROSSING',
+        jobDescription: 'OUTSIDE/DOOR',
+        frequency: 'Monday WK 2, Monday WK 4',
+        irregular: false,
+        price: 30,
+        priceHistory: [],
+        lastDoneDate: '2026-12-14',
+        active: true,
+      },
+      {
+        id: 're_kebab',
+        businessId: 'biz_kebab',
+        roundId: 'MON2',
+        order: 17,
+        group: 'ROPES CROSSING',
+        jobDescription: 'Inside/Out',
+        frequency: 'Fortnightly',
+        irregular: false,
+        price: 30,
+        priceHistory: [],
+        active: true,
+      },
+    ];
+
+    // 1. Linked by roundEntryId
+    const linked = findMatchingReboundingJobs({
+      visit: {
+        businessId: 'biz_ls_ropes',
+        roundEntryId: 'HIPRT9i1ml6n7gqppOR9',
+        name: 'Laing & Simmons Ropes Crossing',
+        jobDescription: 'Office partitions in/out',
+      },
+      visitDate: '2026-12-14',
+      businesses,
+      allEntries: entries,
+    });
+    expect(linked).toHaveLength(1);
+    expect(linked[0].matchReason).toBe('linked');
+    expect(linked[0].representativeEntryId).toBe('HIPRT9i1ml6n7gqppOR9');
+    expect(linked[0].currentNextDue?.date).toBe('2026-12-28');
+    expect(linked[0].updatedNextDue?.date).toBe('2027-03-22');
+
+    // 2. Linked to fixed OUTSIDE/DOOR job -> should NOT prompt for Partitions
+    const fixedOnly = findMatchingReboundingJobs({
+      visit: {
+        businessId: 'biz_ls_ropes',
+        roundEntryId: 're_door_mon2',
+        name: 'Laing & Simmons Ropes Crossing',
+        jobDescription: 'OUTSIDE/DOOR',
+      },
+      visitDate: '2026-12-14',
+      businesses,
+      allEntries: entries,
+    });
+    expect(fixedOnly).toHaveLength(0);
+
+    // 3. Business-level match ("General / Other clean")
+    const byBiz = findMatchingReboundingJobs({
+      visit: {
+        businessId: 'biz_ls_ropes',
+        name: 'Laing & Simmons Ropes Crossing',
+      },
+      visitDate: '2026-12-14',
+      businesses,
+      allEntries: entries,
+    });
+    expect(byBiz).toHaveLength(1);
+    expect(byBiz[0].matchReason).toBe('business');
+
+    // 4. Fuzzy unlinked Extra Job matching Gary's actual 2026-12-14 entry
+    const fuzzy = findMatchingReboundingJobs({
+      visit: {
+        name: 'L&S Ropes Crossing Office Partitions',
+        note: 'I&OUT office partition',
+      },
+      visitDate: '2026-12-14',
+      businesses,
+      allEntries: entries,
+    });
+    expect(fuzzy).toHaveLength(1);
+    expect(fuzzy[0].matchReason).toBe('fuzzy');
+    expect(fuzzy[0].representativeEntryId).toBe('HIPRT9i1ml6n7gqppOR9');
+
+    // 5. Unrelated one-off extra job -> no match
+    const none = findMatchingReboundingJobs({
+      visit: { name: 'Cafe Nero', jobDescription: 'Front glass' },
+      visitDate: '2026-12-14',
+      businesses,
+      allEntries: entries,
+    });
+    expect(none).toHaveLength(0);
+
+    // 6. Skips rebounding job already completed on/after visitDate
+    const alreadyUpdated = findMatchingReboundingJobs({
+      visit: { name: 'L&S Ropes Crossing Office Partitions' },
+      visitDate: '2026-12-14',
+      businesses,
+      allEntries: entries.map((e) =>
+        e.id === 'HIPRT9i1ml6n7gqppOR9' ? { ...e, lastDoneDate: '2026-12-14' } : e
+      ),
+    });
+    expect(alreadyUpdated).toHaveLength(0);
+  });
+});
+

@@ -20,7 +20,7 @@ import {
 import { auth, db } from '../firebase';
 import { assignJobKeys, isJobDueOnDate, parseIntervalFrequency, selectDueEntries } from '../lib/rounds';
 import { hasDayActivity } from '../lib/totals';
-import { DEFAULT_LEGACY_CONTRACTOR_EMAIL, emailToIdSlug, normalizeEmail } from '../lib/users';
+import { DEFAULT_LEGACY_CONTRACTOR_EMAIL, emailToIdSlug, getTodayIsoDate, normalizeEmail } from '../lib/users';
 import { listRoundEntries } from './rounds';
 import {
   Business,
@@ -185,7 +185,9 @@ export async function startDay(
         const jobKeys = assignJobKeys(allEntries);
         const uniqueByBiz = buildUniqueJobKeyByBusiness(allEntries, jobKeys);
 
-        const dueEntries = selectDueEntries(allEntries, roundId, date)
+        const todayIso = getTodayIsoDate();
+        const refDate = date <= todayIso ? date : todayIso;
+        const dueEntries = selectDueEntries(allEntries, roundId, date, false, refDate)
           .filter((e) => !excludedIds.has(e.businessId))
           .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
@@ -345,7 +347,9 @@ export async function startDay(
 
   const allEntries = await listRoundEntries();
   const excludedIds = await getExcludedBusinessIds();
-  const dueEntries = selectDueEntries(allEntries, roundId, date)
+  const todayIso = getTodayIsoDate();
+  const refDate = date <= todayIso ? date : todayIso;
+  const dueEntries = selectDueEntries(allEntries, roundId, date, false, refDate)
     .filter((e) => !excludedIds.has(e.businessId))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
@@ -572,6 +576,7 @@ export interface UpdateVisitOptions {
   currentLastDoneDate?: string;
   backgroundSync?: boolean;
   onBackgroundError?: (err: unknown) => void;
+  syncLastDoneDate?: boolean;
 }
 
 function resolveDayDateSync(dayId: string, explicit?: string): string | undefined {
@@ -606,6 +611,7 @@ export async function updateVisit(
         k === 'solvedAt' ||
         k === 'unpaid' ||
         k === 'prevLastDoneDate' ||
+        k === 'reboundUpdated' ||
         k === 'doneAt'
       ) {
         cleanPatch[k] = deleteField();
@@ -650,6 +656,7 @@ export async function updateVisit(
     }
   }
 
+  const shouldSyncLastDone = options?.syncLastDoneDate !== false;
   const transitioningToDone = patch.status === 'done';
   const revertingFromDone =
     prevStatus === 'done' && Boolean(patch.status) && patch.status !== 'done';
@@ -661,7 +668,7 @@ export async function updateVisit(
   }
 
   let dayDate = resolveDayDateSync(dayId, options?.dayDate);
-  if (patch.status === 'done' && prevStatus !== 'done' && targetRoundEntryId) {
+  if (shouldSyncLastDone && patch.status === 'done' && prevStatus !== 'done' && targetRoundEntryId) {
     if (options?.currentLastDoneDate !== undefined) {
       if (dayDate && options.currentLastDoneDate !== dayDate) {
         cleanPatch.prevLastDoneDate = options.currentLastDoneDate;
@@ -683,10 +690,14 @@ export async function updateVisit(
       }
     }
   } else if (revertingFromDone) {
-    cleanPatch.prevLastDoneDate = deleteField();
+    cleanPatch.reboundUpdated = deleteField();
+    if (shouldSyncLastDone) {
+      cleanPatch.prevLastDoneDate = deleteField();
+    }
   }
 
   const syncRoundEntryAfterUpdate = async () => {
+    if (!shouldSyncLastDone) return;
     if (transitioningToDone && targetRoundEntryId) {
       try {
         let effectiveDate = dayDate;
@@ -790,7 +801,19 @@ export async function addExtraVisit(
   return visitRef.id;
 }
 
-export async function addOnRequestVisit(dayId: string, businessId: string): Promise<string> {
+export async function addOnRequestVisit(
+  dayId: string,
+  businessId: string,
+  options?: {
+    roundEntryId?: string;
+    jobId?: string;
+    jobDescription?: string;
+    price?: number;
+    frequency?: string;
+    group?: string;
+    contractorEmail?: string;
+  }
+): Promise<string> {
   const busRef = doc(db, 'businesses', businessId);
   const busSnap = await getDoc(busRef);
   if (!busSnap.exists()) {
@@ -799,29 +822,37 @@ export async function addOnRequestVisit(dayId: string, businessId: string): Prom
   const bus = busSnap.data() as Business;
 
   const entries = await listRoundEntries(undefined, businessId);
-  const price = entries.length > 0 ? entries[0].price ?? 0 : 0;
-  const group =
-    entries.length > 0 && entries[0].group
-      ? entries[0].group
-      : bus.suburb
-        ? `${bus.suburb} (On-Request)`
-        : 'On-Request';
+  const selectedEntry = options
+    ? options.roundEntryId
+      ? entries.find((e) => e.id === options.roundEntryId)
+      : undefined
+    : entries[0];
+
+  const price = options?.price ?? selectedEntry?.price ?? 0;
+  const fallbackGroup =
+    selectedEntry?.group ||
+    entries[0]?.group ||
+    (bus.suburb ? `${bus.suburb} (On-Request)` : 'On-Request');
+  const group = options?.group || fallbackGroup;
+  const resolvedJobId = options ? options.jobId ?? selectedEntry?.jobId : entries[0]?.jobId;
+  const resolvedRoundEntryId = options ? options.roundEntryId : entries[0]?.id;
 
   const visitData: Omit<Visit, 'id' | 'order' | 'updatedAt' | 'updatedBy' | 'isExtra'> = {
     businessId,
-    ...(entries.length > 0 && entries[0]?.jobId ? { jobId: entries[0].jobId } : {}),
+    ...(resolvedJobId ? { jobId: resolvedJobId } : {}),
     name: bus.name,
-    jobDescription: (entries.length > 0 && entries[0]?.jobDescription) || '',
+    jobDescription: options?.jobDescription ?? selectedEntry?.jobDescription ?? '',
     group,
     price,
     status: 'pending',
     amount: price,
     payment: bus.defaultPayment || 'cash',
-    frequency: entries.length > 0 && entries[0].frequency ? entries[0].frequency : 'On Request',
+    frequency: options?.frequency ?? (selectedEntry?.frequency || 'On Request'),
+    ...(options?.contractorEmail ? { contractorEmail: options.contractorEmail } : {}),
   };
 
-  if (entries.length > 0 && entries[0]?.id) {
-    visitData.roundEntryId = entries[0].id;
+  if (resolvedRoundEntryId) {
+    visitData.roundEntryId = resolvedRoundEntryId;
   }
 
   return addExtraVisit(dayId, visitData);

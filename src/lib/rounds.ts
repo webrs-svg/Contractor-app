@@ -1,4 +1,4 @@
-import { Round, RoundId, RoundEntry, Visit } from '../types';
+import { Business, Round, RoundId, RoundEntry, Visit } from '../types';
 
 export const ALL_ROUND_IDS: RoundId[] = [
   'MON1',
@@ -445,13 +445,50 @@ export function formatIntervalFrequency(
   return `Every ${value} ${u}${dayStr}${weekStr}`;
 }
 
+function weekdayNameToIndex(day?: string): number | undefined {
+  if (!day) return undefined;
+  const dUpper = day.trim().toUpperCase();
+  if (dUpper.startsWith('SUN')) return 0;
+  if (dUpper.startsWith('MON')) return 1;
+  if (dUpper.startsWith('TUE')) return 2;
+  if (dUpper.startsWith('WED')) return 3;
+  if (dUpper.startsWith('THU')) return 4;
+  if (dUpper.startsWith('FRI')) return 5;
+  if (dUpper.startsWith('SAT')) return 6;
+  return undefined;
+}
+
+function getNthWeekdayDate(
+  year: number,
+  monthIndex: number,
+  weekday: number,
+  week: number
+): Date {
+  const firstOfMonth = new Date(year, monthIndex, 1);
+  const targetMonth = firstOfMonth.getMonth();
+  const firstOffset = (weekday - firstOfMonth.getDay() + 7) % 7;
+  const dayOfMonth = 1 + firstOffset + (week - 1) * 7;
+  let result = new Date(firstOfMonth.getFullYear(), targetMonth, dayOfMonth);
+  if (result.getMonth() !== targetMonth) {
+    result = new Date(firstOfMonth.getFullYear(), targetMonth, dayOfMonth - 7);
+  }
+  return result;
+}
+
+function snapToNearestWeekday(d: Date, targetDay: number): Date {
+  let delta = (targetDay - d.getDay() + 7) % 7;
+  if (delta > 3) delta -= 7;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + delta);
+}
+
 export function isJobDueOnDate(params: {
   frequency?: string | null;
   extraInfo?: string | null;
   lastDoneDate?: string | null;
   targetDate: string;
+  referenceDate?: string;
 }): boolean {
-  const { frequency, extraInfo, lastDoneDate, targetDate } = params;
+  const { frequency, extraInfo, lastDoneDate, targetDate, referenceDate } = params;
 
   // Interval may live in the frequency field, or (e.g. frequency "Weekly" with
   // extraInfo "EVERY 3 WKS") in the extra info field.
@@ -460,27 +497,30 @@ export function isJobDueOnDate(params: {
 
   const target = parseDate(targetDate);
   const targetDayOfWeek = target.getDay();
+  const pinnedDay = weekdayNameToIndex(interval.day);
 
   // 1. Weekday match check
-  if (interval.day) {
-    const dUpper = interval.day.toUpperCase();
-    if (dUpper.startsWith('MON') && targetDayOfWeek !== 1) return false;
-    if (dUpper.startsWith('FRI') && targetDayOfWeek !== 5) return false;
-    if (dUpper.startsWith('TUE') && targetDayOfWeek !== 2) return false;
-    if (dUpper.startsWith('WED') && targetDayOfWeek !== 3) return false;
-    if (dUpper.startsWith('THU') && targetDayOfWeek !== 4) return false;
-    if (dUpper.startsWith('SAT') && targetDayOfWeek !== 6) return false;
-    if (dUpper.startsWith('SUN') && targetDayOfWeek !== 0) return false;
+  if (pinnedDay !== undefined && targetDayOfWeek !== pinnedDay) {
+    return false;
   }
 
-  // 1b. Month interval pinned to a week of the month (e.g. "Every 3 Months on Friday Wk 1")
+  // 1b. Month interval pinned to a week of the month (e.g. "Every 3 Months on Monday Wk 4")
   if (interval.unit === 'months' && interval.week) {
     if (getNthWeekdayOfMonth(target) !== interval.week) return false;
     if (!lastDoneDate || !lastDoneDate.trim()) return true;
     const last = parseDate(lastDoneDate);
     const monthsDiff =
       (target.getFullYear() - last.getFullYear()) * 12 + (target.getMonth() - last.getMonth());
-    return monthsDiff > 0 && monthsDiff % interval.value === 0;
+    if (monthsDiff < interval.value) return false;
+    if (monthsDiff % interval.value === 0) return true;
+    const firstDue = getNthWeekdayDate(
+      last.getFullYear(),
+      last.getMonth() + interval.value,
+      targetDayOfWeek,
+      interval.week
+    );
+    const ref = referenceDate ? parseDate(referenceDate) : target;
+    return firstDue.getTime() < ref.getTime();
   }
 
   // 2. If no lastDoneDate recorded yet, it's due
@@ -504,7 +544,22 @@ export function isJobDueOnDate(params: {
   // 3. Cycle check
   if (interval.unit === 'weeks') {
     const weeksDiff = Math.round(diffDays / 7);
-    return weeksDiff > 0 && weeksDiff % interval.value === 0;
+    if (weeksDiff < interval.value) return false;
+    if (weeksDiff % interval.value === 0) return true;
+
+    const anchorBase = pinnedDay !== undefined ? snapToNearestWeekday(lastDone, pinnedDay) : lastDone;
+    const firstDue = new Date(
+      anchorBase.getFullYear(),
+      anchorBase.getMonth(),
+      anchorBase.getDate() + interval.value * 7
+    );
+    const ref = referenceDate ? parseDate(referenceDate) : target;
+    if (firstDue.getTime() >= ref.getTime()) return false;
+    if (referenceDate && target.getTime() > ref.getTime()) {
+      const daysAhead = Math.round((target.getTime() - ref.getTime()) / (1000 * 60 * 60 * 24));
+      return daysAhead >= 0 && daysAhead < 7;
+    }
+    return true;
   } else if (interval.unit === 'days') {
     return diffDays >= interval.value;
   } else if (interval.unit === 'months') {
@@ -566,7 +621,8 @@ export function selectDueEntries(
   allEntries: RoundEntry[],
   roundId: RoundId,
   targetDate: string,
-  includeInactive: boolean = false
+  includeInactive: boolean = false,
+  referenceDate?: string
 ): RoundEntry[] {
   const prefix = roundId.replace(/\d+$/, '');
   const isWeekdayRound = prefix === 'MON' || prefix === 'FRI';
@@ -636,6 +692,7 @@ export function selectDueEntries(
       extraInfo: e.extraInfo,
       lastDoneDate: e.lastDoneDate,
       targetDate,
+      referenceDate,
     })
   );
 }
@@ -774,64 +831,279 @@ export function sortVisitsByRoundOrder(
 
 export function getUpcomingDueDates(params: {
   frequency?: string | null;
+  extraInfo?: string | null;
   lastDoneDate?: string | null;
   count?: number;
 }): { date: string; label: string }[] {
-  const { frequency, lastDoneDate, count = 4 } = params;
-  if (!frequency) return [];
-  const interval = parseIntervalFrequency(frequency);
+  const { frequency, extraInfo, lastDoneDate, count = 4 } = params;
+  const interval = parseIntervalFrequency(frequency) ?? parseIntervalFrequency(extraInfo);
   if (!interval) return [];
 
-  let anchor = lastDoneDate ? parseDate(lastDoneDate) : new Date();
-
-  if (interval.day) {
-    const dUpper = interval.day.toUpperCase();
-    let targetDay = 1;
-    if (dUpper.startsWith('SUN')) targetDay = 0;
-    else if (dUpper.startsWith('MON')) targetDay = 1;
-    else if (dUpper.startsWith('TUE')) targetDay = 2;
-    else if (dUpper.startsWith('WED')) targetDay = 3;
-    else if (dUpper.startsWith('THU')) targetDay = 4;
-    else if (dUpper.startsWith('FRI')) targetDay = 5;
-    else if (dUpper.startsWith('SAT')) targetDay = 6;
-
-    while (anchor.getDay() !== targetDay) {
-      anchor = new Date(anchor.getTime() + 24 * 60 * 60 * 1000);
-    }
-  }
-
+  const rawAnchor = lastDoneDate && lastDoneDate.trim() ? parseDate(lastDoneDate) : new Date();
+  const pinnedDay = weekdayNameToIndex(interval.day);
   const results: { date: string; label: string }[] = [];
-  let curr = new Date(anchor);
 
-  for (let i = 0; i < count; i++) {
-    if (interval.unit === 'weeks') {
-      curr = new Date(curr.getTime() + interval.value * 7 * 24 * 60 * 60 * 1000);
-    } else if (interval.unit === 'days') {
-      curr = new Date(curr.getTime() + interval.value * 24 * 60 * 60 * 1000);
-    } else if (interval.unit === 'months') {
-      curr = new Date(curr.getFullYear(), curr.getMonth() + interval.value, 1);
-      if (interval.week && interval.day) {
-        // Pin to the Nth occurrence of the weekday in the target month
-        const dU = interval.day.toUpperCase();
-        const wd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].findIndex((p) => dU.startsWith(p));
-        const first = (wd - curr.getDay() + 7) % 7;
-        curr = new Date(curr.getFullYear(), curr.getMonth(), 1 + first + (interval.week - 1) * 7);
-      } else {
-        curr.setDate(Math.min(anchor.getDate(), new Date(curr.getFullYear(), curr.getMonth() + 1, 0).getDate()));
-      }
-    }
-
-    const yyyy = curr.getFullYear();
-    const mm = String(curr.getMonth() + 1).padStart(2, '0');
-    const dd = String(curr.getDate()).padStart(2, '0');
+  const pushDate = (d: Date) => {
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
     const dateStr = `${yyyy}-${mm}-${dd}`;
-    const nth = getNthWeekdayOfMonth(curr);
-    const dayName = curr.toLocaleDateString('en-AU', { weekday: 'short', month: 'short', day: 'numeric' });
+    const nth = getNthWeekdayOfMonth(d);
+    const dayName = d.toLocaleDateString('en-AU', { weekday: 'short', month: 'short', day: 'numeric' });
     results.push({
       date: dateStr,
       label: `${dayName} (Wk ${nth})`,
     });
+  };
+
+  if (interval.unit === 'months' && interval.week) {
+    const targetDay = pinnedDay ?? rawAnchor.getDay();
+    for (let i = 0; i < count; i++) {
+      const next = getNthWeekdayDate(
+        rawAnchor.getFullYear(),
+        rawAnchor.getMonth() + (i + 1) * interval.value,
+        targetDay,
+        interval.week
+      );
+      pushDate(next);
+    }
+    return results;
   }
 
+  if (interval.unit === 'months') {
+    for (let i = 0; i < count; i++) {
+      const monthStart = new Date(
+        rawAnchor.getFullYear(),
+        rawAnchor.getMonth() + (i + 1) * interval.value,
+        1
+      );
+      const maxDay = new Date(monthStart.getFullYear(), monthStart.getMonth() + 1, 0).getDate();
+      let next = new Date(
+        monthStart.getFullYear(),
+        monthStart.getMonth(),
+        Math.min(rawAnchor.getDate(), maxDay)
+      );
+      if (pinnedDay !== undefined) {
+        next = snapToNearestWeekday(next, pinnedDay);
+      }
+      pushDate(next);
+    }
+    return results;
+  }
+
+  if (interval.unit === 'weeks') {
+    let curr =
+      pinnedDay !== undefined
+        ? snapToNearestWeekday(rawAnchor, pinnedDay)
+        : new Date(rawAnchor.getFullYear(), rawAnchor.getMonth(), rawAnchor.getDate());
+    for (let i = 0; i < count; i++) {
+      curr = new Date(curr.getFullYear(), curr.getMonth(), curr.getDate() + interval.value * 7);
+      pushDate(curr);
+    }
+    return results;
+  }
+
+  // days
+  let curr = new Date(rawAnchor.getFullYear(), rawAnchor.getMonth(), rawAnchor.getDate());
+  if (pinnedDay !== undefined) {
+    while (curr.getDay() !== pinnedDay) {
+      curr = new Date(curr.getFullYear(), curr.getMonth(), curr.getDate() + 1);
+    }
+  }
+  for (let i = 0; i < count; i++) {
+    curr = new Date(curr.getFullYear(), curr.getMonth(), curr.getDate() + interval.value);
+    if (pinnedDay !== undefined) {
+      while (curr.getDay() !== pinnedDay) {
+        curr = new Date(curr.getFullYear(), curr.getMonth(), curr.getDate() + 1);
+      }
+    }
+    pushDate(curr);
+  }
   return results;
+}
+
+export interface ReboundingJobMatch {
+  job: BusinessJobGroup;
+  business: Business;
+  representativeEntryId: string;
+  frequency: string;
+  extraInfo?: string;
+  currentLastDoneDate: string;
+  currentNextDue: { date: string; label: string } | null;
+  updatedNextDue: { date: string; label: string } | null;
+  pinnedScheduleLabel?: string;
+  matchReason: 'linked' | 'business' | 'fuzzy';
+}
+
+const REBOUND_MATCH_STOPWORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'out',
+  'job',
+  'extra',
+  'clean',
+  'cleaning',
+  'window',
+  'windows',
+  'shop',
+  'unit',
+  'suite',
+  'pty',
+  'ltd',
+  'nsw',
+  'street',
+  'road',
+  'ave',
+  'avenue',
+  'place',
+  'drive',
+  'request',
+  'inside',
+  'outside',
+  'door',
+  'doors',
+]);
+
+function tokenizeReboundMatchText(text: string): Set<string> {
+  const out = new Set<string>();
+  for (const raw of text.toLowerCase().split(/[^a-z0-9]+/)) {
+    const tok = raw.length > 3 && raw.endsWith('s') ? raw.slice(0, -1) : raw;
+    if (tok.length < 3 || REBOUND_MATCH_STOPWORDS.has(tok)) continue;
+    out.add(tok);
+  }
+  return out;
+}
+
+export function findMatchingReboundingJobs(params: {
+  visit: Pick<Visit, 'businessId' | 'roundEntryId' | 'jobId' | 'name' | 'jobDescription' | 'note'>;
+  visitDate: string;
+  businesses: Business[];
+  allEntries: RoundEntry[];
+}): ReboundingJobMatch[] {
+  const { visit, visitDate, businesses, allEntries } = params;
+
+  const activeBusinesses = new Map<string, Business>();
+  for (const b of businesses) {
+    if (b.status !== 'removed') {
+      activeBusinesses.set(b.id, b);
+    }
+  }
+
+  const entriesByBiz = new Map<string, RoundEntry[]>();
+  for (const e of allEntries) {
+    if (!e.businessId || !activeBusinesses.has(e.businessId)) continue;
+    const list = entriesByBiz.get(e.businessId) || [];
+    list.push(e);
+    entriesByBiz.set(e.businessId, list);
+  }
+
+  const jobGroups: { business: Business; job: BusinessJobGroup; interval: IntervalFrequency }[] = [];
+  for (const [bizId, entries] of entriesByBiz.entries()) {
+    const business = activeBusinesses.get(bizId)!;
+    for (const job of groupEntriesByJob(entries)) {
+      if (job.active === false) continue;
+      const interval =
+        parseIntervalFrequency(job.customInterval) ??
+        parseIntervalFrequency(job.frequency) ??
+        parseIntervalFrequency(job.extraInfo);
+      if (!interval) continue;
+      if (job.lastDoneDate && job.lastDoneDate >= visitDate) continue;
+      jobGroups.push({ business, job, interval });
+    }
+  }
+
+  if (jobGroups.length === 0) return [];
+
+  const toMatch = (
+    item: { business: Business; job: BusinessJobGroup; interval: IntervalFrequency },
+    matchReason: ReboundingJobMatch['matchReason']
+  ): ReboundingJobMatch => {
+    const activeEntries = item.job.entries.filter((e) => e.active !== false);
+    const exactEntry = visit.roundEntryId
+      ? activeEntries.find((e) => e.id === visit.roundEntryId) ||
+        item.job.entries.find((e) => e.id === visit.roundEntryId)
+      : undefined;
+    const rep = exactEntry ?? activeEntries[0] ?? item.job.entries[0];
+    const freq = item.job.customInterval || item.job.frequency;
+    const currentNextDue =
+      getUpcomingDueDates({
+        frequency: freq,
+        extraInfo: item.job.extraInfo,
+        lastDoneDate: item.job.lastDoneDate || undefined,
+        count: 1,
+      })[0] ?? null;
+    const updatedNextDue =
+      getUpcomingDueDates({
+        frequency: freq,
+        extraInfo: item.job.extraInfo,
+        lastDoneDate: visitDate,
+        count: 1,
+      })[0] ?? null;
+    const pinnedScheduleLabel =
+      item.interval.day && item.interval.week
+        ? `${item.interval.day} Wk ${item.interval.week}`
+        : item.interval.day
+          ? `${item.interval.day}s`
+          : undefined;
+
+    return {
+      job: item.job,
+      business: item.business,
+      representativeEntryId: rep.id,
+      frequency: freq,
+      ...(item.job.extraInfo ? { extraInfo: item.job.extraInfo } : {}),
+      currentLastDoneDate: item.job.lastDoneDate || '',
+      currentNextDue,
+      updatedNextDue,
+      ...(pinnedScheduleLabel ? { pinnedScheduleLabel } : {}),
+      matchReason,
+    };
+  };
+
+  if (visit.roundEntryId) {
+    const linked = jobGroups.find((g) => g.job.entries.some((e) => e.id === visit.roundEntryId));
+    if (linked) return [toMatch(linked, 'linked')];
+    const explicitlyNonRebounding = allEntries.some((e) => e.id === visit.roundEntryId);
+    if (explicitlyNonRebounding) return [];
+  }
+
+  if (visit.businessId && visit.jobId) {
+    const linked = jobGroups.find(
+      (g) => g.business.id === visit.businessId && g.job.jobId === visit.jobId
+    );
+    if (linked) return [toMatch(linked, 'linked')];
+  }
+
+  if (visit.businessId) {
+    return jobGroups
+      .filter((g) => g.business.id === visit.businessId)
+      .map((g) => toMatch(g, 'business'));
+  }
+
+  const visitTokens = tokenizeReboundMatchText(
+    `${visit.name || ''} ${visit.jobDescription || ''} ${visit.note || ''}`
+  );
+  if (visitTokens.size < 2) return [];
+
+  const scored: {
+    item: { business: Business; job: BusinessJobGroup; interval: IntervalFrequency };
+    score: number;
+  }[] = [];
+
+  for (const item of jobGroups) {
+    const jobTokens = tokenizeReboundMatchText(
+      `${item.business.name || ''} ${item.business.suburb || ''} ${item.job.jobDescription || ''}`
+    );
+    let score = 0;
+    for (const tok of visitTokens) {
+      if (jobTokens.has(tok)) score++;
+    }
+    if (score >= 2) {
+      scored.push({ item, score });
+    }
+  }
+
+  scored.sort((a, b) => b.score - a.score);
+  return scored.slice(0, 5).map((s) => toMatch(s.item, 'fuzzy'));
 }

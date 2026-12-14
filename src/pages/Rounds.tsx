@@ -20,7 +20,7 @@ import {
 } from '../lib/rounds';
 import { FrequencyRoundSelect } from '../components/run/FrequencyRoundSelect';
 import { useCurrentUser } from '../context/UserContext';
-import { getAssignedRoundsForUser } from '../lib/users';
+import { getAssignedRoundsForUser, getTodayIsoDate } from '../lib/users';
 
 export const Rounds: React.FC = () => {
   const { email, settings } = useCurrentUser();
@@ -110,7 +110,7 @@ export const Rounds: React.FC = () => {
 
   const entries = React.useMemo(
     () =>
-      selectDueEntries(allEntries, selectedRoundId, nextRoundDate, true)
+      selectDueEntries(allEntries, selectedRoundId, nextRoundDate, true, getTodayIsoDate())
         .filter((e) => businessMap.get(e.businessId)?.status !== 'removed')
         .sort((a, b) => (a.order ?? 0) - (b.order ?? 0)),
     [allEntries, selectedRoundId, nextRoundDate, businessMap]
