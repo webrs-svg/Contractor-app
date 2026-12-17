@@ -1,6 +1,7 @@
 import React from 'react';
 import { Visit, Business } from '../../types';
 import { describeFrequency } from '../../lib/rounds';
+import { isEmailSendingActive } from '../../data/api';
 
 interface VisitRowProps {
   visit: Visit;
@@ -47,6 +48,8 @@ export const VisitRow: React.FC<VisitRowProps> = ({
 
   const registeredEmail = (business?.email?.trim() || visit.emailTo?.trim()) || '';
   const hasEmail = Boolean(registeredEmail);
+  const isEmailActiveSending = Boolean(sendingEmail || isEmailSendingActive(visit));
+  const isEmailStaleSending = !isEmailActiveSending && visit.emailStatus === 'sending';
 
   const handleTickClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -143,7 +146,7 @@ export const VisitRow: React.FC<VisitRowProps> = ({
 
           {isDone && <span className="badge badge-cash">✓ DONE</span>}
 
-          {(sendingEmail || visit.emailStatus === 'sending') && (
+          {isEmailActiveSending && (
             <span
               className="badge"
               style={{ background: '#e0f2fe', color: '#0369a1', border: '1px solid #bae6fd' }}
@@ -153,7 +156,7 @@ export const VisitRow: React.FC<VisitRowProps> = ({
             </span>
           )}
 
-          {!(sendingEmail || visit.emailStatus === 'sending') && visit.emailStatus === 'sent' && (
+          {!isEmailActiveSending && visit.emailStatus === 'sent' && (
             <span
               className="badge"
               style={{
@@ -174,16 +177,22 @@ export const VisitRow: React.FC<VisitRowProps> = ({
             </span>
           )}
 
-          {!(sendingEmail || visit.emailStatus === 'sending') && visit.emailStatus === 'error' && (
+          {!isEmailActiveSending && (visit.emailStatus === 'error' || isEmailStaleSending) && (
             <span
               className="badge"
               style={{
-                background: '#fee2e2',
-                color: '#b91c1c',
-                border: '1px solid #fecaca',
+                background: isEmailStaleSending ? '#fffbeb' : '#fee2e2',
+                color: isEmailStaleSending ? '#b45309' : '#b91c1c',
+                border: isEmailStaleSending ? '1px solid #fde68a' : '1px solid #fecaca',
                 cursor: onRetryEmail ? 'pointer' : 'default',
               }}
-              title={visit.emailError ? `Email error: ${visit.emailError} (Tap to retry)` : 'Email failed (Tap to retry)'}
+              title={
+                isEmailStaleSending
+                  ? 'Email sending was interrupted (Tap to retry)'
+                  : visit.emailError
+                    ? `Email error: ${visit.emailError} (Tap to retry)`
+                    : 'Email failed (Tap to retry)'
+              }
               onClick={(e) => {
                 if (onRetryEmail) {
                   e.stopPropagation();
@@ -191,7 +200,8 @@ export const VisitRow: React.FC<VisitRowProps> = ({
                 }
               }}
             >
-              ❌ Email Failed {onRetryEmail ? '↻' : ''}
+              {isEmailStaleSending ? '⚠ Email Interrupted' : '❌ Email Failed'}{' '}
+              {onRetryEmail ? '↻' : ''}
             </span>
           )}
 

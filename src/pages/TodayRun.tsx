@@ -7,6 +7,7 @@ import {
   addNote,
   addOnRequestVisit,
   DEFAULT_INVOICE_PROFILE,
+  isEmailSendingActive,
   resetDayVisits,
   saveBusiness,
   setDayClosed,
@@ -678,7 +679,7 @@ export const TodayRun: React.FC = () => {
   const handleAutoSendEmail = async (v: Visit, overrideBusiness?: Business) => {
     if (!dayId) return;
     if (sendingEmailIdsRef.current.has(v.id)) return;
-    if (v.emailStatus === 'sent' || v.emailStatus === 'sending') return;
+    if (v.emailStatus === 'sent' || isEmailSendingActive(v)) return;
 
     const bus =
       overrideBusiness ||
@@ -721,6 +722,7 @@ export const TodayRun: React.FC = () => {
 
   const handleResendEmail = async (v: Visit) => {
     if (!dayId) return;
+    if (sendingEmailIdsRef.current.has(v.id) || isEmailSendingActive(v)) return;
     const bus =
       (v.businessId ? businessMap.get(v.businessId) : undefined) ||
       (v.emailTo
@@ -785,6 +787,7 @@ export const TodayRun: React.FC = () => {
       });
     }
 
+    sendingEmailIdsRef.current.add(v.id);
     setSendingEmailIds((prev) => {
       const next = new Set(prev);
       next.add(v.id);
@@ -803,6 +806,7 @@ export const TodayRun: React.FC = () => {
       const message = err instanceof Error ? err.message : String(err);
       alert(`Error sending email: ${message || err}`);
     } finally {
+      sendingEmailIdsRef.current.delete(v.id);
       setSendingEmailIds((prev) => {
         const next = new Set(prev);
         next.delete(v.id);

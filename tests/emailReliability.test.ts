@@ -42,6 +42,7 @@ vi.mock('../src/lib/gmail', () => ({
 
 import {
   isVisitEmailInFlight,
+  resendVisitEmail,
   sendDayEmails,
   sendVisitEmailIfEligible,
 } from '../src/data/email';
@@ -365,5 +366,59 @@ describe('email reliability & duplicate prevention', () => {
       status: 'sent',
       messageId: 'gmail-msg-999',
     });
+  });
+
+  it("resendVisitEmail reclaims a stale 'sending' lock (> 90s) and reuses existing docNumber", async () => {
+    const dayId = '2026-12-17_FRI3_sttnwndwcleaning-gmail-com';
+    const visit = makeVisit({
+      id: 'v-resend-stale',
+      emailStatus: 'sending',
+      emailSendingAt: Date.now() - 120_000,
+      docType: 'receipt',
+      docNumber: 'REC-0166',
+    });
+    const business = makeBusiness();
+    docs.set(`days/${dayId}/visits/${visit.id}`, { ...visit });
+
+    const res = await resendVisitEmail(dayId, '2026-12-17', visit, business, TEST_PROFILE);
+
+    expect(mockSendRawEmail).toHaveBeenCalledTimes(1);
+    expect(docs.get('config/counters')).toEqual({ receipt: 165, invoice: 40 });
+    expect(res).toMatchObject({
+      visitId: visit.id,
+      docNumber: 'REC-0166',
+      status: 'sent',
+    });
+  });
+
+  it("resendVisitEmail throws when an active 'sending' lock (< 90s) is held locally or in Firestore", async () => {
+    const dayId = '2026-12-17_FRI3_sttnwndwcleaning-gmail-com';
+    const localActiveVisit = makeVisit({
+      id: 'v-resend-active-local',
+      emailStatus: 'sending',
+      emailSendingAt: Date.now() - 10_000,
+      docNumber: 'REC-0167',
+    });
+    const remoteActiveVisit = makeVisit({
+      id: 'v-resend-active-remote',
+      emailStatus: undefined,
+    });
+    const business = makeBusiness();
+    docs.set(`days/${dayId}/visits/${remoteActiveVisit.id}`, {
+      ...remoteActiveVisit,
+      emailStatus: 'sending',
+      emailSendingAt: Date.now() - 10_000,
+      docNumber: 'REC-0168',
+    });
+
+    await expect(
+      resendVisitEmail(dayId, '2026-12-17', localActiveVisit, business, TEST_PROFILE)
+    ).rejects.toThrow(/already being sent/i);
+
+    await expect(
+      resendVisitEmail(dayId, '2026-12-17', remoteActiveVisit, business, TEST_PROFILE)
+    ).rejects.toThrow(/already being sent/i);
+
+    expect(mockSendRawEmail).not.toHaveBeenCalled();
   });
 });

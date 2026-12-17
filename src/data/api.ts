@@ -94,6 +94,7 @@ export {
 } from './settings';
 
 export {
+  isEmailSendingActive,
   isVisitEmailInFlight,
   planDayEmails,
   reserveDocNumber,

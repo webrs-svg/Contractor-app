@@ -23,6 +23,15 @@ export function isVisitEmailInFlight(dayId: string, visitId: string): boolean {
   return inFlightVisitKeys.has(`${dayId}::${visitId}`);
 }
 
+export function isEmailSendingActive(
+  visit: Pick<Visit, 'emailStatus' | 'emailSendingAt'>,
+  now: number = Date.now()
+): boolean {
+  if (visit.emailStatus !== 'sending') return false;
+  if (typeof visit.emailSendingAt !== 'number') return false;
+  return now - visit.emailSendingAt < STALE_SENDING_LOCK_MS;
+}
+
 function isTransientTransactionError(err: unknown): boolean {
   const code =
     typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
@@ -105,7 +114,7 @@ export function planDayEmails(
       continue;
     }
 
-    if (visit.emailStatus === 'sending') {
+    if (isEmailSendingActive(visit)) {
       skipped.push(visit);
       continue;
     }
@@ -203,11 +212,7 @@ async function claimVisitAndReserveDocNumber(
       };
     }
 
-    if (
-      liveVisit.emailStatus === 'sending' &&
-      typeof liveVisit.emailSendingAt === 'number' &&
-      Date.now() - liveVisit.emailSendingAt < STALE_SENDING_LOCK_MS
-    ) {
+    if (isEmailSendingActive(liveVisit)) {
       return {
         outcome: 'in_progress',
         docNumber: liveVisit.docNumber || visit.docNumber || '',
@@ -422,7 +427,7 @@ export async function resendVisitEmail(
   business: Business,
   profile: InvoiceProfile
 ): Promise<SendResult> {
-  if (isVisitEmailInFlight(dayId, visit.id) || visit.emailStatus === 'sending') {
+  if (isVisitEmailInFlight(dayId, visit.id) || isEmailSendingActive(visit)) {
     throw new Error('An email for this visit is already being sent. Please wait a moment.');
   }
 
@@ -450,6 +455,9 @@ export async function resendVisitEmail(
   const results = await sendDayEmails(dayId, date, items, profile, undefined, {
     allowResend: true,
   });
+  if (!results[0]) {
+    throw new Error('An email for this visit is already being sent. Please wait a moment.');
+  }
   return results[0];
 }
 
@@ -474,7 +482,7 @@ export async function sendVisitEmailIfEligible(
 
   if (
     visit.emailStatus === 'sent' ||
-    visit.emailStatus === 'sending' ||
+    isEmailSendingActive(visit) ||
     isVisitEmailInFlight(dayId, visit.id)
   ) {
     return null;
@@ -511,7 +519,7 @@ export function shouldPromptSendReceiptAfterEmailAdded(params: {
   newEmail?: string | null;
   visit: Pick<
     Visit,
-    'status' | 'amount' | 'price' | 'payment' | 'paid' | 'unpaid' | 'emailStatus'
+    'status' | 'amount' | 'price' | 'payment' | 'paid' | 'unpaid' | 'emailStatus' | 'emailSendingAt'
   >;
 }): boolean {
   if (params.dayClosed) return false;
@@ -519,7 +527,7 @@ export function shouldPromptSendReceiptAfterEmailAdded(params: {
   if (parseEmails(params.newEmail).length === 0) return false;
   const { visit } = params;
   if (visit.status !== 'done') return false;
-  if (visit.emailStatus === 'sent' || visit.emailStatus === 'sending') return false;
+  if (visit.emailStatus === 'sent' || isEmailSendingActive(visit)) return false;
   const amount = typeof visit.amount === 'number' ? visit.amount : visit.price;
   if (amount <= 0) return false;
   if (isUnpaidCashVisit(visit as Visit)) return false;

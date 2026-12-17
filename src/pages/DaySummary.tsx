@@ -6,6 +6,7 @@ import {
   addNote,
   DEFAULT_INVOICE_PROFILE,
   deleteDay,
+  isEmailSendingActive,
   saveBusiness,
   setBanked,
   setDayClosed,
@@ -140,7 +141,7 @@ const SummaryShopRow: React.FC<SummaryShopRowProps> = ({
   }, [isEditingNote, visit.id, noteText, followUp]);
 
   const hasEmail = Boolean(business?.email?.trim() || visit.emailTo?.trim());
-  const emailSending = isResendingEmail || visit.emailStatus === 'sending';
+  const emailSending = isResendingEmail || isEmailSendingActive(visit);
   const emailSent = visit.emailStatus === 'sent';
   const emailError = visit.emailStatus === 'error';
   const descLabel = (visit.jobDescription || jobDescription || '').trim();
@@ -1079,7 +1080,7 @@ export const DaySummary: React.FC = () => {
 
   const handleResendEmail = async (v: Visit, skipConfirm = false) => {
     if (!day) return;
-    if (v.emailStatus === 'sending' || resendingVisitId === v.id) {
+    if (isEmailSendingActive(v) || resendingVisitId === v.id) {
       return;
     }
     const bus = v.businessId ? businessMap.get(v.businessId) : undefined;

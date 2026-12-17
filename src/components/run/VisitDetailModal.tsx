@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Visit, Business, PaymentType, NotDoneReason } from '../../types';
 import { describeFrequency } from '../../lib/rounds';
+import { isEmailSendingActive } from '../../data/api';
 
 export interface VisitDetailModalProps {
   visit: Visit;
@@ -75,7 +76,7 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
     (visit.payment === 'account' && visit.paid !== true);
   const [unpaid, setUnpaid] = useState<boolean>(isInitiallyUnpaid);
   const [saving, setSaving] = useState<boolean>(false);
-  const isCurrentlySending = Boolean(isSendingEmail || visit.emailStatus === 'sending');
+  const isCurrentlySending = Boolean(isSendingEmail || isEmailSendingActive(visit));
 
   const handleResendClick = async () => {
     if (!onResendEmail || isCurrentlySending) return;

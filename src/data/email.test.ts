@@ -465,10 +465,10 @@ describe('planDayEmails', () => {
     ).toBe('receipt');
   });
 
-  it("skips visits whose emailStatus is 'sending'", () => {
+  it("skips active 'sending' visits and includes stale 'sending' locks for recovery", () => {
     const visits: Visit[] = [
       {
-        id: 'v-sending',
+        id: 'v-sending-active',
         businessId: 'bus-1',
         name: 'Cafe Sunshine',
         order: 1,
@@ -484,18 +484,36 @@ describe('planDayEmails', () => {
         updatedBy: 'tester',
         updatedAt: 1000,
       },
+      {
+        id: 'v-sending-stale',
+        businessId: 'bus-1',
+        name: 'Cafe Sunshine',
+        order: 2,
+        group: 'Main',
+        price: 60,
+        amount: 60,
+        payment: 'cash',
+        paid: true,
+        status: 'done',
+        emailStatus: 'sending',
+        emailSendingAt: Date.now() - 120_000,
+        docNumber: 'REC-0166',
+        isExtra: false,
+        updatedBy: 'tester',
+        updatedAt: 1000,
+      },
     ];
 
     const result = planDayEmails(visits, businessMap);
-    expect(result.toSend).toHaveLength(0);
-    expect(result.skipped.map((v) => v.id)).toEqual(['v-sending']);
+    expect(result.toSend.map((item) => item.visit.id)).toEqual(['v-sending-stale']);
+    expect(result.skipped.map((v) => v.id)).toEqual(['v-sending-active']);
   });
 });
 
 describe('shouldPromptSendReceiptAfterEmailAdded', () => {
   const baseVisit: Pick<
     Visit,
-    'status' | 'amount' | 'price' | 'payment' | 'paid' | 'unpaid' | 'emailStatus'
+    'status' | 'amount' | 'price' | 'payment' | 'paid' | 'unpaid' | 'emailStatus' | 'emailSendingAt'
   > = {
     status: 'done',
     amount: 50,
@@ -600,9 +618,17 @@ describe('shouldPromptSendReceiptAfterEmailAdded', () => {
         dayClosed: false,
         previousEmail: '',
         newEmail: 'owner@shop.com.au',
-        visit: { ...baseVisit, emailStatus: 'sending' },
+        visit: { ...baseVisit, emailStatus: 'sending', emailSendingAt: Date.now() },
       })
     ).toBe(false);
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: 'owner@shop.com.au',
+        visit: { ...baseVisit, emailStatus: 'sending', emailSendingAt: Date.now() - 120_000 },
+      })
+    ).toBe(true);
   });
 
   it('returns false for zero-amount or unpaid cash visits', () => {
