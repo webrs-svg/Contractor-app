@@ -75,9 +75,10 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
     (visit.payment === 'account' && visit.paid !== true);
   const [unpaid, setUnpaid] = useState<boolean>(isInitiallyUnpaid);
   const [saving, setSaving] = useState<boolean>(false);
+  const isCurrentlySending = Boolean(isSendingEmail || visit.emailStatus === 'sending');
 
   const handleResendClick = async () => {
-    if (!onResendEmail) return;
+    if (!onResendEmail || isCurrentlySending) return;
     if (!hasEmail) {
       if (onEditEmail) {
         onEditEmail(visit, business);
@@ -85,6 +86,13 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
         alert(`Please add an email address for "${visit.name}" before sending.`);
       }
       return;
+    }
+
+    if (visit.emailStatus === 'sent') {
+      const ok = window.confirm(
+        `A receipt/invoice (${visit.docNumber || 'already sent'}) was already sent to ${visit.emailTo || effectiveEmail}. Send it again?`
+      );
+      if (!ok) return;
     }
 
     await onResendEmail({
@@ -200,10 +208,10 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
                     fontWeight: 600,
                   }}
                   onClick={handleResendClick}
-                  disabled={isSendingEmail}
+                  disabled={isCurrentlySending}
                   title="Resend email receipt or invoice"
                 >
-                  {isSendingEmail ? '⏳ Sending...' : '↻ Resend Email'}
+                  {isCurrentlySending ? '⏳ Sending...' : '↻ Resend Email'}
                 </button>
               )}
             </div>
@@ -246,10 +254,10 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
                   fontWeight: 600,
                 }}
                 onClick={handleResendClick}
-                disabled={isSendingEmail}
+                disabled={isCurrentlySending}
                 title="Retry sending email receipt or invoice"
               >
-                {isSendingEmail ? '⏳ Sending...' : '↻ Resend Email'}
+                {isCurrentlySending ? '⏳ Sending...' : '↻ Resend Email'}
               </button>
             )}
           </div>
@@ -285,25 +293,28 @@ export const VisitDetailModal: React.FC<VisitDetailModalProps> = ({
             </div>
           </div>
           <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
-            {hasEmail && onResendEmail && visit.emailStatus !== 'sent' && visit.emailStatus !== 'error' && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                style={{
-                  padding: '0.35rem 0.7rem',
-                  fontSize: '0.82rem',
-                  minHeight: '34px',
-                  whiteSpace: 'nowrap',
-                  background: '#166534',
-                  color: '#fff',
-                  borderColor: '#166534',
-                }}
-                onClick={handleResendClick}
-                disabled={isSendingEmail}
-              >
-                {isSendingEmail ? '⏳ Sending...' : '✉ Send Receipt'}
-              </button>
-            )}
+            {hasEmail &&
+              onResendEmail &&
+              visit.emailStatus !== 'sent' &&
+              visit.emailStatus !== 'error' && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{
+                    padding: '0.35rem 0.7rem',
+                    fontSize: '0.82rem',
+                    minHeight: '34px',
+                    whiteSpace: 'nowrap',
+                    background: '#166534',
+                    color: '#fff',
+                    borderColor: '#166534',
+                  }}
+                  onClick={handleResendClick}
+                  disabled={isCurrentlySending}
+                >
+                  {isCurrentlySending ? '⏳ Sending...' : '✉ Send Receipt'}
+                </button>
+              )}
             {onEditEmail && (
               <button
                 type="button"

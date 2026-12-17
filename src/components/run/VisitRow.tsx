@@ -143,7 +143,7 @@ export const VisitRow: React.FC<VisitRowProps> = ({
 
           {isDone && <span className="badge badge-cash">✓ DONE</span>}
 
-          {sendingEmail && (
+          {(sendingEmail || visit.emailStatus === 'sending') && (
             <span
               className="badge"
               style={{ background: '#e0f2fe', color: '#0369a1', border: '1px solid #bae6fd' }}
@@ -153,7 +153,7 @@ export const VisitRow: React.FC<VisitRowProps> = ({
             </span>
           )}
 
-          {!sendingEmail && visit.emailStatus === 'sent' && (
+          {!(sendingEmail || visit.emailStatus === 'sending') && visit.emailStatus === 'sent' && (
             <span
               className="badge"
               style={{
@@ -174,7 +174,7 @@ export const VisitRow: React.FC<VisitRowProps> = ({
             </span>
           )}
 
-          {!sendingEmail && visit.emailStatus === 'error' && (
+          {!(sendingEmail || visit.emailStatus === 'sending') && visit.emailStatus === 'error' && (
             <span
               className="badge"
               style={{

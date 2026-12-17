@@ -10,6 +10,7 @@ import {
   resetDayVisits,
   saveBusiness,
   setDayClosed,
+  shouldPromptSendReceiptAfterEmailAdded,
   startDay,
   syncNotesForVisit,
   updateJobLastDoneDate,
@@ -62,6 +63,7 @@ import { Business, Day, RoundEntry, RoundId, Settings, Visit } from '../types';
 import { ExtraJobModal } from '../components/run/ExtraJobModal';
 import { OnRequestJobSelection, OnRequestModal } from '../components/run/OnRequestModal';
 import { ReboundUpdateModal } from '../components/run/ReboundUpdateModal';
+import { SendReceiptPromptModal } from '../components/run/SendReceiptPromptModal';
 import { TotalsBanner } from '../components/run/TotalsBanner';
 import { VisitDetailModal } from '../components/run/VisitDetailModal';
 import { VisitRow } from '../components/run/VisitRow';
@@ -167,10 +169,16 @@ export const TodayRun: React.FC = () => {
   const [showExtraModal, setShowExtraModal] = useState<boolean>(false);
   const [showOnRequestModal, setShowOnRequestModal] = useState<boolean>(false);
   const [sendingEmailIds, setSendingEmailIds] = useState<Set<string>>(new Set());
+  const sendingEmailIdsRef = useRef<Set<string>>(new Set());
   const [togglingVisitIds, setTogglingVisitIds] = useState<Set<string>>(new Set());
   const [reboundPrompt, setReboundPrompt] = useState<{
     visit: Visit;
     matches: ReboundingJobMatch[];
+  } | null>(null);
+  const [sendReceiptPrompt, setSendReceiptPrompt] = useState<{
+    visit: Visit;
+    business?: Business;
+    recipientEmail: string;
   } | null>(null);
   const lastToggleAtRef = useRef<Map<string, number>>(new Map());
   const toggleTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
@@ -667,9 +675,13 @@ export const TodayRun: React.FC = () => {
     return DEFAULT_INVOICE_PROFILE;
   }, [settings]);
 
-  const handleAutoSendEmail = async (v: Visit) => {
+  const handleAutoSendEmail = async (v: Visit, overrideBusiness?: Business) => {
     if (!dayId) return;
+    if (sendingEmailIdsRef.current.has(v.id)) return;
+    if (v.emailStatus === 'sent' || v.emailStatus === 'sending') return;
+
     const bus =
+      overrideBusiness ||
       (v.businessId ? businessMap.get(v.businessId) : undefined) ||
       (v.emailTo?.trim()
         ? ({
@@ -685,8 +697,8 @@ export const TodayRun: React.FC = () => {
         : undefined);
 
     if (!bus || !bus.email || !bus.email.trim()) return;
-    if (v.emailStatus === 'sent') return;
 
+    sendingEmailIdsRef.current.add(v.id);
     setSendingEmailIds((prev) => {
       const next = new Set(prev);
       next.add(v.id);
@@ -698,6 +710,7 @@ export const TodayRun: React.FC = () => {
     } catch (err) {
       console.error(`Error sending email for visit ${v.id}:`, err);
     } finally {
+      sendingEmailIdsRef.current.delete(v.id);
       setSendingEmailIds((prev) => {
         const next = new Set(prev);
         next.delete(v.id);
@@ -1150,9 +1163,14 @@ export const TodayRun: React.FC = () => {
 
   const handleQuickUpdateEmail = async (v: Visit, business?: Business | null) => {
     const bizId = v.businessId || business?.id;
+    const liveVisit = visits.find((item) => item.id === v.id) || v;
     if (!bizId) {
       if (!dayId) return;
-      const input = window.prompt(`Enter email address for extra job "${v.name}":`, v.emailTo || '');
+      const previousEmail = liveVisit.emailTo || '';
+      const input = window.prompt(
+        `Enter email address for extra job "${v.name}":`,
+        liveVisit.emailTo || ''
+      );
       if (input === null) return;
       const trimmed = input.trim();
       if (trimmed && parseEmails(trimmed).length === 0) {
@@ -1161,6 +1179,20 @@ export const TodayRun: React.FC = () => {
       }
       try {
         await updateVisit(dayId, v.id, { emailTo: trimmed });
+        const updatedVisit: Visit = { ...liveVisit, emailTo: trimmed };
+        if (
+          shouldPromptSendReceiptAfterEmailAdded({
+            dayClosed: Boolean(day?.closed),
+            previousEmail,
+            newEmail: trimmed,
+            visit: updatedVisit,
+          })
+        ) {
+          setSendReceiptPrompt({
+            visit: updatedVisit,
+            recipientEmail: trimmed,
+          });
+        }
       } catch (err: unknown) {
         console.error('Failed to update email:', err);
         const message = err instanceof Error ? err.message : String(err);
@@ -1170,10 +1202,10 @@ export const TodayRun: React.FC = () => {
     }
 
     const existingBiz = business || businessMap.get(bizId);
-    const currentEmail = existingBiz?.email || '';
+    const previousEmail = existingBiz?.email || '';
     const input = window.prompt(
       `Enter email address for "${v.name}" (for receipts & invoices):\n(Separate multiple emails with commas)`,
-      currentEmail
+      previousEmail
     );
     if (input === null) return;
     const trimmed = input.trim();
@@ -1188,6 +1220,32 @@ export const TodayRun: React.FC = () => {
         name: existingBiz?.name || v.name,
         email: trimmed,
       });
+      if (
+        shouldPromptSendReceiptAfterEmailAdded({
+          dayClosed: Boolean(day?.closed),
+          previousEmail,
+          newEmail: trimmed,
+          visit: liveVisit,
+        })
+      ) {
+        const updatedBus: Business = existingBiz
+          ? { ...existingBiz, email: trimmed }
+          : {
+              id: bizId,
+              name: v.name,
+              suburb: '',
+              email: trimmed,
+              defaultPayment: liveVisit.payment || 'cash',
+              status: 'active',
+              updatedAt: Date.now(),
+              updatedBy: email || 'system',
+            };
+        setSendReceiptPrompt({
+          visit: liveVisit,
+          business: updatedBus,
+          recipientEmail: trimmed,
+        });
+      }
     } catch (err: unknown) {
       console.error('Failed to update email:', err);
       const message = err instanceof Error ? err.message : String(err);
@@ -1626,6 +1684,18 @@ export const TodayRun: React.FC = () => {
           matches={reboundPrompt.matches}
           onConfirmUpdate={handleConfirmReboundUpdate}
           onSkip={() => setReboundPrompt(null)}
+        />
+      )}
+
+      {sendReceiptPrompt && (
+        <SendReceiptPromptModal
+          visit={sendReceiptPrompt.visit}
+          recipientEmail={sendReceiptPrompt.recipientEmail}
+          onConfirmSend={async () => {
+            await handleAutoSendEmail(sendReceiptPrompt.visit, sendReceiptPrompt.business);
+            setSendReceiptPrompt(null);
+          }}
+          onSkip={() => setSendReceiptPrompt(null)}
         />
       )}
     </div>

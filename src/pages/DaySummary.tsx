@@ -10,6 +10,7 @@ import {
   setBanked,
   setDayClosed,
   setVisitPaidWithSync,
+  shouldPromptSendReceiptAfterEmailAdded,
   syncNotesForVisit,
   updateDayContractorMeta,
   updateJobLastDoneDate,
@@ -21,7 +22,12 @@ import {
   watchNotesForDay,
   watchVisits,
 } from '../data/api';
-import { planDayEmails, resendVisitEmail, viewVisitPdf } from '../data/email';
+import {
+  planDayEmails,
+  resendVisitEmail,
+  sendVisitEmailIfEligible,
+  viewVisitPdf,
+} from '../data/email';
 import { parseEmails } from '../lib/documents';
 import { exportDayToExcel } from '../lib/export';
 import {
@@ -60,6 +66,7 @@ import {
 import { Business, Day, Note, NotDoneReason, PaymentType, RoundEntry, Visit } from '../types';
 import { ReboundUpdateModal } from '../components/run/ReboundUpdateModal';
 import { SendEmailsModal } from '../components/run/SendEmailsModal';
+import { SendReceiptPromptModal } from '../components/run/SendReceiptPromptModal';
 import { VisitDetailModal } from '../components/run/VisitDetailModal';
 import '../components/run/run.css';
 
@@ -133,6 +140,7 @@ const SummaryShopRow: React.FC<SummaryShopRowProps> = ({
   }, [isEditingNote, visit.id, noteText, followUp]);
 
   const hasEmail = Boolean(business?.email?.trim() || visit.emailTo?.trim());
+  const emailSending = isResendingEmail || visit.emailStatus === 'sending';
   const emailSent = visit.emailStatus === 'sent';
   const emailError = visit.emailStatus === 'error';
   const descLabel = (visit.jobDescription || jobDescription || '').trim();
@@ -286,7 +294,15 @@ const SummaryShopRow: React.FC<SummaryShopRowProps> = ({
                   </button>
                 )}
 
-                {emailSent ? (
+                {emailSending ? (
+                  <span
+                    className="badge"
+                    style={{ background: '#fef3c7', color: '#92400e' }}
+                    title="Sending email in progress..."
+                  >
+                    ⏳ Sending Email...
+                  </span>
+                ) : emailSent ? (
                   <span
                     className="badge"
                     style={{ background: '#dcfce7', color: '#15803d' }}
@@ -307,10 +323,10 @@ const SummaryShopRow: React.FC<SummaryShopRowProps> = ({
                       <button
                         type="button"
                         className="shop-mini-btn"
-                        disabled={isResendingEmail}
+                        disabled={emailSending}
                         onClick={() => onResendEmail(visit)}
                       >
-                        {isResendingEmail ? 'Sending...' : '↻ Retry'}
+                        {emailSending ? 'Sending...' : '↻ Retry'}
                       </button>
                     )}
                   </>
@@ -322,10 +338,10 @@ const SummaryShopRow: React.FC<SummaryShopRowProps> = ({
                     <button
                       type="button"
                       className="shop-mini-btn"
-                      disabled={isResendingEmail}
+                      disabled={emailSending}
                       onClick={() => onResendEmail(visit)}
                     >
-                      {isResendingEmail ? 'Sending...' : '✉ Send'}
+                      {emailSending ? 'Sending...' : '✉ Send'}
                     </button>
                   </>
                 ) : (
@@ -350,15 +366,15 @@ const SummaryShopRow: React.FC<SummaryShopRowProps> = ({
                   </>
                 )}
 
-                {emailSent && hasEmail && (
+                {emailSent && !emailSending && hasEmail && (
                   <button
                     type="button"
                     className="shop-mini-btn"
-                    disabled={isResendingEmail}
+                    disabled={emailSending}
                     onClick={() => onResendEmail(visit)}
                     title="Resend receipt or invoice email"
                   >
-                    {isResendingEmail ? 'Sending...' : 'Resend'}
+                    {emailSending ? 'Sending...' : 'Resend'}
                   </button>
                 )}
               </>
@@ -598,6 +614,11 @@ export const DaySummary: React.FC = () => {
   const [reboundPrompt, setReboundPrompt] = useState<{
     visit: Visit;
     matches: ReboundingJobMatch[];
+  } | null>(null);
+  const [sendReceiptPrompt, setSendReceiptPrompt] = useState<{
+    visit: Visit;
+    business?: Business;
+    recipientEmail: string;
   } | null>(null);
 
   const [filter, setFilter] = useState<SummaryFilter>('all');
@@ -965,10 +986,15 @@ export const DaySummary: React.FC = () => {
   };
 
   const handleEditEmail = async (v: Visit, business?: Business) => {
-    const bizId = v.businessId || business?.id;
+    const liveVisit = visits.find((item) => item.id === v.id) || v;
+    const bizId = liveVisit.businessId || business?.id;
     if (!bizId) {
       if (!dayId) return;
-      const input = window.prompt(`Enter email address for extra job "${v.name}":`, v.emailTo || '');
+      const previousEmail = liveVisit.emailTo?.trim() || '';
+      const input = window.prompt(
+        `Enter email address for extra job "${liveVisit.name}":`,
+        previousEmail
+      );
       if (input === null) return;
       const trimmed = input.trim();
       if (trimmed && parseEmails(trimmed).length === 0) {
@@ -976,7 +1002,21 @@ export const DaySummary: React.FC = () => {
         return;
       }
       try {
-        await updateVisit(dayId, v.id, { emailTo: trimmed });
+        await updateVisit(dayId, liveVisit.id, { emailTo: trimmed });
+        if (
+          shouldPromptSendReceiptAfterEmailAdded({
+            dayClosed: Boolean(day?.closed),
+            previousEmail,
+            newEmail: trimmed,
+            visit: liveVisit,
+          })
+        ) {
+          const updatedVisit: Visit = { ...liveVisit, emailTo: trimmed };
+          setSendReceiptPrompt({
+            visit: updatedVisit,
+            recipientEmail: trimmed,
+          });
+        }
       } catch (err: unknown) {
         console.error('Failed to update email:', err);
         const message = err instanceof Error ? err.message : String(err);
@@ -986,8 +1026,9 @@ export const DaySummary: React.FC = () => {
     }
 
     const existingBiz = business || businessMap.get(bizId);
+    const previousEmail = existingBiz?.email?.trim() || liveVisit.emailTo?.trim() || '';
     const input = window.prompt(
-      `Enter email address for "${v.name}" (for receipts & invoices):\n(Separate multiple emails with commas)`,
+      `Enter email address for "${liveVisit.name}" (for receipts & invoices):\n(Separate multiple emails with commas)`,
       existingBiz?.email || ''
     );
     if (input === null) return;
@@ -1000,9 +1041,35 @@ export const DaySummary: React.FC = () => {
     try {
       await saveBusiness({
         id: bizId,
-        name: existingBiz?.name || v.name,
+        name: existingBiz?.name || liveVisit.name,
         email: trimmed,
       });
+      if (
+        shouldPromptSendReceiptAfterEmailAdded({
+          dayClosed: Boolean(day?.closed),
+          previousEmail,
+          newEmail: trimmed,
+          visit: liveVisit,
+        })
+      ) {
+        const updatedBusiness: Business = existingBiz
+          ? { ...existingBiz, email: trimmed }
+          : {
+              id: bizId,
+              name: liveVisit.name,
+              suburb: '',
+              email: trimmed,
+              defaultPayment: liveVisit.payment || 'cash',
+              status: 'active',
+              updatedAt: Date.now(),
+              updatedBy: actorEmail,
+            };
+        setSendReceiptPrompt({
+          visit: liveVisit,
+          business: updatedBusiness,
+          recipientEmail: trimmed,
+        });
+      }
     } catch (err: unknown) {
       console.error('Failed to update email:', err);
       const message = err instanceof Error ? err.message : String(err);
@@ -1010,8 +1077,11 @@ export const DaySummary: React.FC = () => {
     }
   };
 
-  const handleResendEmail = async (v: Visit) => {
+  const handleResendEmail = async (v: Visit, skipConfirm = false) => {
     if (!day) return;
+    if (v.emailStatus === 'sending' || resendingVisitId === v.id) {
+      return;
+    }
     const bus = v.businessId ? businessMap.get(v.businessId) : undefined;
     const fallbackEmail = v.emailTo?.trim();
     const targetBus: Business | undefined = bus
@@ -1036,6 +1106,13 @@ export const DaySummary: React.FC = () => {
     if (!targetBus || !targetBus.email || !targetBus.email.trim()) {
       await handleEditEmail(v, bus);
       return;
+    }
+
+    if (!skipConfirm && v.emailStatus === 'sent') {
+      const ok = window.confirm(
+        `A receipt/invoice was already emailed for "${v.name}". Send another copy to ${targetBus.email}?`
+      );
+      if (!ok) return;
     }
 
     setResendingVisitId(v.id);
@@ -2152,7 +2229,7 @@ export const DaySummary: React.FC = () => {
           onClose={() => setEditingVisit(null)}
           onViewPdf={handleViewPdf}
           onEditEmail={handleEditEmail}
-          onResendEmail={handleResendEmail}
+          onResendEmail={(v) => handleResendEmail(v, true)}
           onSave={handleSaveModalVisit}
         />
       )}
@@ -2176,6 +2253,51 @@ export const DaySummary: React.FC = () => {
           matches={reboundPrompt.matches}
           onConfirmUpdate={handleConfirmReboundUpdate}
           onSkip={() => setReboundPrompt(null)}
+        />
+      )}
+
+      {sendReceiptPrompt && day && (
+        <SendReceiptPromptModal
+          visit={sendReceiptPrompt.visit}
+          recipientEmail={sendReceiptPrompt.recipientEmail}
+          onConfirmSend={async () => {
+            const bus = sendReceiptPrompt.business;
+            const targetBus: Business = bus
+              ? bus
+              : {
+                  id: sendReceiptPrompt.visit.businessId || 'extra',
+                  name: sendReceiptPrompt.visit.name,
+                  suburb: '',
+                  email: sendReceiptPrompt.recipientEmail,
+                  defaultPayment: sendReceiptPrompt.visit.payment || 'cash',
+                  status: 'active',
+                  updatedAt: sendReceiptPrompt.visit.updatedAt || Date.now(),
+                  updatedBy: sendReceiptPrompt.visit.updatedBy || actorEmail,
+                };
+            setResendingVisitId(sendReceiptPrompt.visit.id);
+            try {
+              const res = await sendVisitEmailIfEligible(
+                day.id,
+                day.date,
+                sendReceiptPrompt.visit,
+                targetBus,
+                invoiceProfile
+              );
+              if (res?.status === 'sent') {
+                alert(`Successfully sent to ${res.recipient || targetBus.email}!`);
+              } else if (res?.status === 'error') {
+                alert(`Failed to send email: ${res.error || 'Unknown error'}`);
+              }
+            } catch (err: unknown) {
+              console.error('Failed to send email:', err);
+              const message = err instanceof Error ? err.message : String(err);
+              alert(`Error sending email: ${message || err}`);
+            } finally {
+              setResendingVisitId(null);
+              setSendReceiptPrompt(null);
+            }
+          }}
+          onSkip={() => setSendReceiptPrompt(null)}
         />
       )}
     </div>

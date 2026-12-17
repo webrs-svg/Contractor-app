@@ -94,11 +94,13 @@ export {
 } from './settings';
 
 export {
+  isVisitEmailInFlight,
   planDayEmails,
   reserveDocNumber,
   sendDayEmails,
   resendVisitEmail,
   sendVisitEmailIfEligible,
+  shouldPromptSendReceiptAfterEmailAdded,
   viewVisitPdf,
   sendTestEmail,
 } from './email';

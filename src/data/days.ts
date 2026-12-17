@@ -612,6 +612,8 @@ export async function updateVisit(
         k === 'unpaid' ||
         k === 'prevLastDoneDate' ||
         k === 'reboundUpdated' ||
+        k === 'emailError' ||
+        k === 'emailSendingAt' ||
         k === 'doneAt'
       ) {
         cleanPatch[k] = deleteField();

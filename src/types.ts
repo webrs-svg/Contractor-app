@@ -106,10 +106,11 @@ export interface Visit {
   doneAt?: number;
   docType?: DocType;
   docNumber?: string;
-  emailStatus?: 'sent' | 'error';
+  emailStatus?: 'sending' | 'sent' | 'error';
   emailTo?: string;
   emailedAt?: number;
   emailError?: string;
+  emailSendingAt?: number;
   gmailMessageId?: string;
   paid?: boolean;
   paidAt?: number;
@@ -229,7 +230,7 @@ export interface BusinessCleanRecord {
   note?: string;
   docType?: DocType;
   docNumber?: string;
-  emailStatus?: 'sent' | 'error';
+  emailStatus?: 'sending' | 'sent' | 'error';
   updatedBy?: string;
   updatedAt?: number;
   doneAt?: number;

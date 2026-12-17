@@ -1,4 +1,4 @@
-const CACHE_NAME = 'window-run-v1';
+const CACHE_NAME = 'window-run-v2';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',

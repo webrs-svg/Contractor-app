@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { planDayEmails } from './email';
+import { planDayEmails, shouldPromptSendReceiptAfterEmailAdded } from './email';
 import { Visit, Business } from '../types';
 
 describe('planDayEmails', () => {
@@ -464,4 +464,164 @@ describe('planDayEmails', () => {
       result.toSend.find((item) => item.visit.id === 'v-cash-stale-invoice')?.docType
     ).toBe('receipt');
   });
+
+  it("skips visits whose emailStatus is 'sending'", () => {
+    const visits: Visit[] = [
+      {
+        id: 'v-sending',
+        businessId: 'bus-1',
+        name: 'Cafe Sunshine',
+        order: 1,
+        group: 'Main',
+        price: 55,
+        amount: 55,
+        payment: 'cash',
+        paid: true,
+        status: 'done',
+        emailStatus: 'sending',
+        emailSendingAt: Date.now(),
+        isExtra: false,
+        updatedBy: 'tester',
+        updatedAt: 1000,
+      },
+    ];
+
+    const result = planDayEmails(visits, businessMap);
+    expect(result.toSend).toHaveLength(0);
+    expect(result.skipped.map((v) => v.id)).toEqual(['v-sending']);
+  });
 });
+
+describe('shouldPromptSendReceiptAfterEmailAdded', () => {
+  const baseVisit: Pick<
+    Visit,
+    'status' | 'amount' | 'price' | 'payment' | 'paid' | 'unpaid' | 'emailStatus'
+  > = {
+    status: 'done',
+    amount: 50,
+    price: 50,
+    payment: 'cash',
+    paid: true,
+    unpaid: false,
+    emailStatus: undefined,
+  };
+
+  it('returns true when adding a first valid email to a done billable shop in an unfinished round', () => {
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: 'owner@shop.com.au',
+        visit: baseVisit,
+      })
+    ).toBe(true);
+  });
+
+  it('returns true for done account or transfer jobs even before payment', () => {
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: null,
+        newEmail: 'accounts@shop.com.au',
+        visit: { ...baseVisit, payment: 'account', paid: false, unpaid: false },
+      })
+    ).toBe(true);
+
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: undefined,
+        newEmail: 'transfer@shop.com.au',
+        visit: { ...baseVisit, payment: 'transfer', paid: false, unpaid: false },
+      })
+    ).toBe(true);
+  });
+
+  it('returns false when the round is already closed/finished', () => {
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: true,
+        previousEmail: '',
+        newEmail: 'owner@shop.com.au',
+        visit: baseVisit,
+      })
+    ).toBe(false);
+  });
+
+  it('returns false when editing an existing email address', () => {
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: 'old@shop.com.au',
+        newEmail: 'new@shop.com.au',
+        visit: baseVisit,
+      })
+    ).toBe(false);
+  });
+
+  it('returns false when new email is empty or invalid', () => {
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: 'not-an-email',
+        visit: baseVisit,
+      })
+    ).toBe(false);
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: '   ',
+        visit: baseVisit,
+      })
+    ).toBe(false);
+  });
+
+  it('returns false when shop is not done or already sent or currently sending', () => {
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: 'owner@shop.com.au',
+        visit: { ...baseVisit, status: 'pending' },
+      })
+    ).toBe(false);
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: 'owner@shop.com.au',
+        visit: { ...baseVisit, emailStatus: 'sent' },
+      })
+    ).toBe(false);
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: 'owner@shop.com.au',
+        visit: { ...baseVisit, emailStatus: 'sending' },
+      })
+    ).toBe(false);
+  });
+
+  it('returns false for zero-amount or unpaid cash visits', () => {
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: 'owner@shop.com.au',
+        visit: { ...baseVisit, amount: 0, price: 0 },
+      })
+    ).toBe(false);
+    expect(
+      shouldPromptSendReceiptAfterEmailAdded({
+        dayClosed: false,
+        previousEmail: '',
+        newEmail: 'owner@shop.com.au',
+        visit: { ...baseVisit, payment: 'cash', paid: false, unpaid: true },
+      })
+    ).toBe(false);
+  });
+});
+

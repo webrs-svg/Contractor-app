@@ -1,4 +1,4 @@
-import { doc, runTransaction } from 'firebase/firestore';
+import { doc, runTransaction, Transaction } from 'firebase/firestore';
 import { db } from '../firebase';
 import { Visit, Business, DocType, InvoiceProfile, DocumentData } from '../types';
 import {
@@ -15,6 +15,46 @@ import { renderPdfBase64, renderPdfBlob } from '../lib/pdf';
 import { buildMimeMessage, toBase64Url } from '../lib/mime';
 import { requestGmailToken, verifySenderAccount, sendRawEmail } from '../lib/gmail';
 import { updateVisit } from './days';
+
+const inFlightVisitKeys = new Set<string>();
+const STALE_SENDING_LOCK_MS = 90_000;
+
+export function isVisitEmailInFlight(dayId: string, visitId: string): boolean {
+  return inFlightVisitKeys.has(`${dayId}::${visitId}`);
+}
+
+function isTransientTransactionError(err: unknown): boolean {
+  const code =
+    typeof err === 'object' && err !== null ? (err as { code?: unknown }).code : undefined;
+  if (code === 'aborted' || code === 'failed-precondition') {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /stored version|base version|aborted|contention/i.test(msg);
+}
+
+async function runTransactionWithRetry<T>(
+  fn: (transaction: Transaction) => Promise<T>,
+  maxAttempts: number = 5
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await runTransaction(db, fn);
+    } catch (err) {
+      lastErr = err;
+      if (attempt >= maxAttempts || !isTransientTransactionError(err)) {
+        throw err;
+      }
+      const isTest = typeof process !== 'undefined' && Boolean(process.env?.VITEST);
+      const delayMs = isTest
+        ? 10
+        : 150 * Math.pow(2, attempt - 1) + Math.floor(Math.random() * 80);
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastErr;
+}
 
 export interface SendItem {
   visit: Visit;
@@ -65,6 +105,11 @@ export function planDayEmails(
       continue;
     }
 
+    if (visit.emailStatus === 'sending') {
+      skipped.push(visit);
+      continue;
+    }
+
     const bus = visit.businessId ? businesses.get(visit.businessId) : undefined;
     const busEmails = parseEmails(bus?.email);
     const recipients = busEmails.length > 0 ? busEmails : parseEmails(visit.emailTo);
@@ -107,7 +152,7 @@ export function planDayEmails(
  * If visit already has a docNumber, returns it.
  */
 export async function reserveDocNumber(
-  dayId: string,
+  _dayId: string,
   visit: Visit,
   type: DocType
 ): Promise<string> {
@@ -116,7 +161,7 @@ export async function reserveDocNumber(
   }
 
   const counterRef = doc(db, 'config', 'counters');
-  const docNumber = await runTransaction(db, async (transaction) => {
+  const docNumber = await runTransactionWithRetry(async (transaction) => {
     const snap = await transaction.get(counterRef);
     const data = snap.exists() ? snap.data() : {};
     const current = typeof data[type] === 'number' ? data[type] : 0;
@@ -131,6 +176,80 @@ export async function reserveDocNumber(
   return docNumber;
 }
 
+type ClaimVisitResult =
+  | { outcome: 'already_sent'; docNumber: string }
+  | { outcome: 'in_progress'; docNumber: string }
+  | { outcome: 'claimed'; docNumber: string };
+
+async function claimVisitAndReserveDocNumber(
+  dayId: string,
+  visit: Visit,
+  type: DocType,
+  allowResend: boolean
+): Promise<ClaimVisitResult> {
+  const visitRef = doc(db, 'days', dayId, 'visits', visit.id);
+  const counterRef = doc(db, 'config', 'counters');
+
+  return runTransactionWithRetry(async (transaction) => {
+    const visitSnap = await transaction.get(visitRef);
+    const liveVisit: Partial<Visit> = visitSnap.exists()
+      ? (visitSnap.data() as Partial<Visit>)
+      : visit;
+
+    if (!allowResend && liveVisit.emailStatus === 'sent') {
+      return {
+        outcome: 'already_sent',
+        docNumber: liveVisit.docNumber || visit.docNumber || '',
+      };
+    }
+
+    if (
+      liveVisit.emailStatus === 'sending' &&
+      typeof liveVisit.emailSendingAt === 'number' &&
+      Date.now() - liveVisit.emailSendingAt < STALE_SENDING_LOCK_MS
+    ) {
+      return {
+        outcome: 'in_progress',
+        docNumber: liveVisit.docNumber || visit.docNumber || '',
+      };
+    }
+
+    const docTypeChanged = Boolean(liveVisit.docType && liveVisit.docType !== type);
+    let docNumber = docTypeChanged
+      ? ''
+      : liveVisit.docNumber ||
+        (!visit.docType || visit.docType === type ? visit.docNumber || '' : '');
+
+    if (!docNumber) {
+      const counterSnap = await transaction.get(counterRef);
+      const data = counterSnap.exists() ? counterSnap.data() : {};
+      const current = typeof data[type] === 'number' ? data[type] : 0;
+      const next = current + 1;
+
+      transaction.set(counterRef, { [type]: next }, { merge: true });
+
+      const prefix = type === 'invoice' ? 'INV-' : 'REC-';
+      docNumber = `${prefix}${String(next).padStart(4, '0')}`;
+    }
+
+    transaction.set(
+      visitRef,
+      {
+        docType: type,
+        docNumber,
+        emailStatus: 'sending',
+        emailSendingAt: Date.now(),
+      },
+      { merge: true }
+    );
+
+    return {
+      outcome: 'claimed',
+      docNumber,
+    };
+  });
+}
+
 /**
  * Sends emails in sequence for all items planned for the day.
  */
@@ -140,7 +259,7 @@ export async function sendDayEmails(
   items: SendItem[],
   profile: InvoiceProfile,
   onProgress?: (completed: number, total: number) => void,
-  options?: { interactive?: boolean }
+  options?: { interactive?: boolean; allowResend?: boolean }
 ): Promise<SendResult[]> {
   let token: string | null = null;
   let tokenError: string | null = null;
@@ -159,26 +278,47 @@ export async function sendDayEmails(
   }
 
   const results: SendResult[] = [];
+  const allowResend = Boolean(options?.allowResend);
 
   for (let i = 0; i < items.length; i++) {
     onProgress?.(i, items.length);
     const item = items[i];
     const recipientStr = item.recipientEmails.join(', ');
+    const flightKey = `${dayId}::${item.visit.id}`;
 
-    const docTypeChanged = Boolean(item.visit.docType && item.visit.docType !== item.docType);
-    const effectiveVisit = docTypeChanged
-      ? { ...item.visit, docNumber: undefined }
-      : item.visit;
-    let docNumber = docTypeChanged ? '' : (item.visit.docNumber || '');
+    if (inFlightVisitKeys.has(flightKey)) {
+      continue;
+    }
+
+    inFlightVisitKeys.add(flightKey);
+    let docNumber = '';
 
     try {
       if (!token) {
         throw new Error(tokenError || 'Gmail authorization not configured yet.');
       }
 
-      if (!docNumber) {
-        docNumber = await reserveDocNumber(dayId, effectiveVisit, item.docType);
+      const claim = await claimVisitAndReserveDocNumber(dayId, item.visit, item.docType, allowResend);
+      if (claim.outcome === 'already_sent') {
+        results.push({
+          visitId: item.visit.id,
+          docNumber: claim.docNumber,
+          docType: item.docType,
+          status: 'sent',
+          recipient: recipientStr,
+        });
+        continue;
       }
+      if (claim.outcome === 'in_progress') {
+        continue;
+      }
+
+      docNumber = claim.docNumber;
+      const effectiveVisit: Visit = {
+        ...item.visit,
+        docType: item.docType,
+        docNumber,
+      };
 
       const docData = buildDocument({
         visit: effectiveVisit,
@@ -213,14 +353,23 @@ export async function sendDayEmails(
       const rawBase64Url = toBase64Url(mimeString);
       const res = await sendRawEmail(token, rawBase64Url);
 
-      await updateVisit(dayId, item.visit.id, {
-        docType: item.docType,
-        docNumber,
-        emailStatus: 'sent',
-        emailTo: recipientStr,
-        emailedAt: Date.now(),
-        gmailMessageId: res.id,
-      });
+      try {
+        await updateVisit(dayId, item.visit.id, {
+          docType: item.docType,
+          docNumber,
+          emailStatus: 'sent',
+          emailTo: recipientStr,
+          emailedAt: Date.now(),
+          gmailMessageId: res.id,
+          emailError: undefined,
+          emailSendingAt: undefined,
+        });
+      } catch (postUpdateErr) {
+        console.error(
+          `Email sent (${res.id}) for visit ${item.visit.id}, but failed to update visit record:`,
+          postUpdateErr
+        );
+      }
 
       results.push({
         visitId: item.visit.id,
@@ -237,9 +386,10 @@ export async function sendDayEmails(
       try {
         await updateVisit(dayId, item.visit.id, {
           docType: item.docType,
-          docNumber: docNumber || undefined,
+          docNumber: docNumber || item.visit.docNumber || undefined,
           emailStatus: 'error',
           emailError: errorMsg,
+          emailSendingAt: undefined,
         });
       } catch (updateErr) {
         console.error('Failed to update visit with email error status:', updateErr);
@@ -247,12 +397,14 @@ export async function sendDayEmails(
 
       results.push({
         visitId: item.visit.id,
-        docNumber: docNumber || 'PENDING',
+        docNumber: docNumber || item.visit.docNumber || 'PENDING',
         docType: item.docType,
         status: 'error',
         recipient: recipientStr,
         error: errorMsg,
       });
+    } finally {
+      inFlightVisitKeys.delete(flightKey);
     }
   }
 
@@ -270,6 +422,10 @@ export async function resendVisitEmail(
   business: Business,
   profile: InvoiceProfile
 ): Promise<SendResult> {
+  if (isVisitEmailInFlight(dayId, visit.id) || visit.emailStatus === 'sending') {
+    throw new Error('An email for this visit is already being sent. Please wait a moment.');
+  }
+
   if (isUnpaidCashVisit(visit)) {
     throw new Error(
       'Cannot send a cash receipt for an unpaid cash job. Mark it as Paid first or switch payment method.'
@@ -291,7 +447,9 @@ export async function resendVisitEmail(
     },
   ];
 
-  const results = await sendDayEmails(dayId, date, items, profile);
+  const results = await sendDayEmails(dayId, date, items, profile, undefined, {
+    allowResend: true,
+  });
   return results[0];
 }
 
@@ -314,7 +472,13 @@ export async function sendVisitEmailIfEligible(
   const amount = typeof visit.amount === 'number' ? visit.amount : visit.price;
   if (visit.status !== 'done' || amount <= 0 || isUnpaidCashVisit(visit)) return null;
 
-  if (visit.emailStatus === 'sent') return null;
+  if (
+    visit.emailStatus === 'sent' ||
+    visit.emailStatus === 'sending' ||
+    isVisitEmailInFlight(dayId, visit.id)
+  ) {
+    return null;
+  }
 
   const recipients = parseEmails(business.email);
   if (recipients.length === 0) return null;
@@ -331,8 +495,35 @@ export async function sendVisitEmailIfEligible(
 
   const results = await sendDayEmails(dayId, date, items, profile, undefined, {
     interactive: false,
+    allowResend: false,
   });
   return results[0] || null;
+}
+
+/**
+ * Determines whether the app should prompt to send today's receipt/invoice
+ * after an email address is added to a shop that was already marked done
+ * during an unfinished round.
+ */
+export function shouldPromptSendReceiptAfterEmailAdded(params: {
+  dayClosed?: boolean;
+  previousEmail?: string | null;
+  newEmail?: string | null;
+  visit: Pick<
+    Visit,
+    'status' | 'amount' | 'price' | 'payment' | 'paid' | 'unpaid' | 'emailStatus'
+  >;
+}): boolean {
+  if (params.dayClosed) return false;
+  if ((params.previousEmail || '').trim()) return false;
+  if (parseEmails(params.newEmail).length === 0) return false;
+  const { visit } = params;
+  if (visit.status !== 'done') return false;
+  if (visit.emailStatus === 'sent' || visit.emailStatus === 'sending') return false;
+  const amount = typeof visit.amount === 'number' ? visit.amount : visit.price;
+  if (amount <= 0) return false;
+  if (isUnpaidCashVisit(visit as Visit)) return false;
+  return true;
 }
 
 /**
