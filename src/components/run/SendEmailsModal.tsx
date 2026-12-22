@@ -331,7 +331,9 @@ export const SendEmailsModal: React.FC<SendEmailsModalProps> = ({
                           style={{ padding: '0.25rem 0.6rem', fontSize: '0.75rem', minHeight: '32px' }}
                           onClick={() => {
                             onClose();
-                            navigate(`/businesses/${v.businessId}`);
+                            const biz = v.businessId ? businessMap.get(v.businessId) : undefined;
+                            const basePath = biz?.clientType === 'house' ? 'houses' : 'businesses';
+                            navigate(`/${basePath}/${v.businessId}`);
                           }}
                         >
                           + Add Email

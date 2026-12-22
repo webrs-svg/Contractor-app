@@ -123,10 +123,13 @@ export const CleanHistoryModal: React.FC<CleanHistoryModalProps> = ({
             style={{ fontSize: '0.85rem', minHeight: '38px', padding: '0.35rem 0.75rem' }}
             onClick={() => {
               onClose();
-              navigate(`/businesses/${business.id}`);
+              const basePath = business.clientType === 'house' ? 'houses' : 'businesses';
+              navigate(`/${basePath}/${business.id}`);
             }}
           >
-            Open Full Business Profile →
+            {business.clientType === 'house'
+              ? 'Open Full House Profile →'
+              : 'Open Full Business Profile →'}
           </button>
 
           <button

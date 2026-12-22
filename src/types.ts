@@ -14,12 +14,22 @@ export type RoundId =
   | 'FRI5'
   | 'MONTHLY1';
 
+export type ClientType = 'business' | 'house';
+
+export interface ClientLocation {
+  lat: number;
+  lng: number;
+}
+
 export interface Business {
   id: string;
+  clientType?: ClientType;
   name: string;
   suburb: string;
   street?: string;
   address?: string;
+  mapsUrl?: string;
+  location?: ClientLocation;
   defaultPayment: PaymentType;
   accountCycle?: string;
   accessInfo?: string;

@@ -41,6 +41,13 @@ button {
   padding: 1rem;
 }
 
+.nav-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
 .nav-bar {
   display: flex;
   background-color: var(--primary);
@@ -48,10 +55,6 @@ button {
   padding: 0.5rem;
   overflow-x: auto;
   white-space: nowrap;
-  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-  position: sticky;
-  top: 0;
-  z-index: 100;
 }
 
 .nav-link {
@@ -62,6 +65,37 @@ button {
 
 .nav-link.active {
   background-color: var(--primary-dark);
+}
+
+.sub-nav-bar {
+  display: flex;
+  gap: 0.5rem;
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0.45rem 0.75rem;
+  overflow-x: auto;
+  white-space: nowrap;
+}
+
+.sub-nav-link {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.9rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  border-radius: 6px;
+  color: var(--text-muted);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.sub-nav-link:hover {
+  background-color: #f1f5f9;
+  color: var(--text);
+}
+
+.sub-nav-link.active {
+  background-color: #e3f2fd;
+  color: var(--primary-dark);
 }
 
 .card {

@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   Business,
   BusinessStatus,
+  ClientType,
   PaymentType,
   RoundEntry,
   RoundId,
@@ -17,6 +18,7 @@ import {
 } from '../data/api';
 import { StatusBadge } from '../components/admin/StatusBadge';
 import { parseEmails } from '../lib/documents';
+import { buildGoogleMapsUrl, getCurrentPosition, normalizeMapsUrl } from '../lib/maps';
 import {
   BusinessJobGroup,
   groupEntriesByJob,
@@ -56,17 +58,15 @@ const STATUS_OPTIONS: { value: BusinessStatus; label: string }[] = [
   { value: 'removed', label: 'Removed' },
 ];
 
-export const BusinessEdit: React.FC = () => {
-  const { id } = useParams<{ id: string }>();
-  const navigate = useNavigate();
-  const { isAdmin, settings } = useCurrentUser();
-  const isNew = !id || id === 'new';
-
-  const [form, setForm] = useState<Partial<Business>>({
+function createEmptyForm(clientType: ClientType): Partial<Business> {
+  return {
+    clientType,
     name: '',
     suburb: '',
     street: '',
     address: '',
+    mapsUrl: '',
+    location: undefined,
     defaultPayment: 'cash',
     accountCycle: '',
     accessInfo: '',
@@ -75,13 +75,44 @@ export const BusinessEdit: React.FC = () => {
     permanentNotes: '',
     status: 'active',
     statusNote: '',
-  });
+  };
+}
+
+export interface BusinessEditProps {
+  defaultClientType?: ClientType;
+}
+
+export const BusinessEdit: React.FC<BusinessEditProps> = ({
+  defaultClientType = 'business',
+}) => {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const { isAdmin, settings } = useCurrentUser();
+  const isNew = !id || id === 'new';
+
+  const [form, setForm] = useState<Partial<Business>>(() =>
+    createEmptyForm(defaultClientType)
+  );
 
   const [loading, setLoading] = useState(!isNew);
   const [saving, setSaving] = useState(false);
+  const [locating, setLocating] = useState(false);
   const loadedStatusRef = useRef<BusinessStatus | null>(null);
   const [roundEntries, setRoundEntries] = useState<RoundEntry[]>([]);
   const [loadingEntries, setLoadingEntries] = useState(!isNew);
+
+  const effectiveClientType: ClientType = isNew
+    ? defaultClientType
+    : form.clientType || defaultClientType;
+  const isHouse = effectiveClientType === 'house';
+  const basePath = isHouse ? 'houses' : 'businesses';
+  const singularTitle = isHouse ? 'House' : 'Business';
+  const pluralTitle = isHouse ? 'Houses' : 'Businesses';
+  const singularLower = isHouse ? 'house' : 'business';
+  const validMapsUrl = useMemo(
+    () => normalizeMapsUrl(form.mapsUrl || ''),
+    [form.mapsUrl]
+  );
 
   // Add/Edit job modal state
   const [editingJobModal, setEditingJobModal] = useState<{
@@ -94,31 +125,38 @@ export const BusinessEdit: React.FC = () => {
     history: { date: string; from: number; to: number; by: string }[];
   } | null>(null);
 
-  // Load business data
+  // Load business/house data and reset cleanly on route changes
   useEffect(() => {
+    const fallbackPath = defaultClientType === 'house' ? 'houses' : 'businesses';
+    const fallbackLabel = defaultClientType === 'house' ? 'House' : 'Business';
+
     if (isNew) {
       loadedStatusRef.current = null;
+      setForm(createEmptyForm(defaultClientType));
+      setLoading(false);
       return;
     }
 
+    setLoading(true);
     const unsubscribe = watchBusiness(id!, (b) => {
       if (b) {
         loadedStatusRef.current = b.status || 'active';
         setForm(b);
       } else {
         loadedStatusRef.current = null;
-        alert('Business not found');
-        navigate('/businesses');
+        alert(`${fallbackLabel} not found`);
+        navigate(`/${fallbackPath}`);
       }
       setLoading(false);
     });
 
     return () => unsubscribe();
-  }, [id, isNew, navigate]);
+  }, [id, isNew, defaultClientType, navigate]);
 
   // Watch round entries live for this business so changes from Rounds tab reflect immediately
   useEffect(() => {
     if (isNew || !id) {
+      setRoundEntries([]);
       setLoadingEntries(false);
       return;
     }
@@ -139,13 +177,32 @@ export const BusinessEdit: React.FC = () => {
     setForm((prev) => ({
       ...prev,
       [name]: value,
+      ...(name === 'mapsUrl' ? { location: undefined } : {}),
     }));
+  };
+
+  const handleUseCurrentLocation = async () => {
+    if (locating) return;
+    try {
+      setLocating(true);
+      const pos = await getCurrentPosition();
+      const mapsUrl = buildGoogleMapsUrl(pos.lat, pos.lng);
+      setForm((prev) => ({
+        ...prev,
+        mapsUrl,
+        location: pos,
+      }));
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Could not get your current location.');
+    } finally {
+      setLocating(false);
+    }
   };
 
   const handleSaveBusiness = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name?.trim()) {
-      alert('Business name is required.');
+      alert(`${singularTitle} name is required.`);
       return;
     }
     if (!form.suburb?.trim()) {
@@ -161,6 +218,16 @@ export const BusinessEdit: React.FC = () => {
       }
     }
 
+    let normalizedMapsUrl = '';
+    if (form.mapsUrl && form.mapsUrl.trim()) {
+      const parsedUrl = normalizeMapsUrl(form.mapsUrl);
+      if (!parsedUrl) {
+        alert('Please enter a valid http(s) Google Maps link or "lat, lng" coordinates.');
+        return;
+      }
+      normalizedMapsUrl = parsedUrl;
+    }
+
     try {
       setSaving(true);
       const prevStatus = loadedStatusRef.current;
@@ -168,9 +235,12 @@ export const BusinessEdit: React.FC = () => {
       const savedId = await saveBusiness({
         ...form,
         id: isNew ? undefined : id,
+        clientType: effectiveClientType,
         name: form.name.trim(),
         suburb: form.suburb.trim(),
         email: form.email?.trim() || '',
+        mapsUrl: normalizedMapsUrl,
+        location: normalizedMapsUrl ? form.location ?? null : null,
       });
 
       if (!isNew && prevStatus && prevStatus !== nextStatus) {
@@ -179,13 +249,13 @@ export const BusinessEdit: React.FC = () => {
       }
 
       if (isNew) {
-        navigate(`/businesses/${savedId}`, { replace: true });
+        navigate(`/${basePath}/${savedId}`, { replace: true });
       } else {
-        alert('Business saved successfully.');
+        alert(`${singularTitle} saved successfully.`);
       }
     } catch (err) {
-      console.error('Error saving business:', err);
-      alert('Failed to save business.');
+      console.error(`Error saving ${singularLower}:`, err);
+      alert(`Failed to save ${singularLower}.`);
     } finally {
       setSaving(false);
     }
@@ -202,11 +272,11 @@ export const BusinessEdit: React.FC = () => {
     try {
       setSaving(true);
       await deleteBusiness(id);
-      alert('Business was permanently deleted.');
-      navigate('/businesses');
+      alert(`${singularTitle} was permanently deleted.`);
+      navigate(`/${basePath}`);
     } catch (err) {
-      console.error('Failed to delete business:', err);
-      alert('Error deleting business.');
+      console.error(`Failed to delete ${singularLower}:`, err);
+      alert(`Error deleting ${singularLower}.`);
       setSaving(false);
     }
   };
@@ -214,7 +284,7 @@ export const BusinessEdit: React.FC = () => {
   // Open job schedule modal for a new job
   const handleAddNewJob = () => {
     if (isNew || !id) {
-      alert('Please save the business first before adding a scheduled job.');
+      alert(`Please save the ${singularLower} first before adding a scheduled job.`);
       return;
     }
     setEditingJobModal({ mode: 'new' });
@@ -241,7 +311,7 @@ export const BusinessEdit: React.FC = () => {
   if (loading) {
     return (
       <div className="container" style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-        Loading business details...
+        Loading {singularLower} details...
       </div>
     );
   }
@@ -261,7 +331,7 @@ export const BusinessEdit: React.FC = () => {
       >
         <div>
           <button
-            onClick={() => navigate('/businesses')}
+            onClick={() => navigate(`/${basePath}`)}
             style={{
               background: 'none',
               border: 'none',
@@ -276,11 +346,11 @@ export const BusinessEdit: React.FC = () => {
               gap: '0.25rem',
             }}
           >
-            ← Back to Businesses
+            ← Back to {pluralTitle}
           </button>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
             <h2 style={{ fontSize: '1.6rem', fontWeight: 700, margin: 0 }}>
-              {isNew ? 'New Business' : form.name || 'Edit Business'}
+              {isNew ? `New ${singularTitle}` : form.name || `Edit ${singularTitle}`}
             </h2>
             {!isNew && form.status && <StatusBadge status={form.status} />}
           </div>
@@ -303,13 +373,13 @@ export const BusinessEdit: React.FC = () => {
       <form onSubmit={handleSaveBusiness}>
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
           <h3 style={{ fontSize: '1.15rem', borderBottom: '1px solid var(--border)', paddingBottom: '0.5rem' }}>
-            Business Information
+            {singularTitle} Information
           </h3>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '1rem' }}>
             <div>
               <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
-                Business Name *
+                {singularTitle} Name *
               </label>
               <input
                 type="text"
@@ -379,7 +449,7 @@ export const BusinessEdit: React.FC = () => {
                 name="address"
                 value={form.address || ''}
                 onChange={handleChange}
-                placeholder="e.g. Shop 4 / 123 Bridge Rd"
+                placeholder={isHouse ? 'e.g. Unit 2 / 14 Oak St' : 'e.g. Shop 4 / 123 Bridge Rd'}
                 style={{
                   width: '100%',
                   padding: '0.6rem 0.8rem',
@@ -495,7 +565,11 @@ export const BusinessEdit: React.FC = () => {
               name="email"
               value={form.email || ''}
               onChange={handleChange}
-              placeholder="e.g. accounts@business.com.au (comma-separated for multiple)"
+              placeholder={
+                isHouse
+                  ? 'e.g. homeowner@example.com (comma-separated for multiple)'
+                  : 'e.g. accounts@business.com.au (comma-separated for multiple)'
+              }
               style={{
                 width: '100%',
                 padding: '0.6rem 0.8rem',
@@ -507,6 +581,76 @@ export const BusinessEdit: React.FC = () => {
             />
             <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.25rem' }}>
               Used to send automated receipts (cash/prepaid) or invoices (transfer/account/cheque). Multiple emails can be separated by commas.
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.3rem' }}>
+              📍 Google Maps Location
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', alignItems: 'center' }}>
+              <input
+                type="text"
+                name="mapsUrl"
+                value={form.mapsUrl || ''}
+                onChange={handleChange}
+                placeholder="Paste Google Maps link or tap Use Current Location"
+                style={{
+                  flex: '1 1 240px',
+                  minWidth: '200px',
+                  padding: '0.6rem 0.8rem',
+                  borderRadius: '6px',
+                  border: '1px solid var(--border)',
+                  fontSize: '0.95rem',
+                  minHeight: '44px',
+                }}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleUseCurrentLocation}
+                disabled={locating}
+                style={{ minHeight: '44px', padding: '0.5rem 0.9rem', fontSize: '0.9rem' }}
+              >
+                {locating ? '📍 Locating...' : '📍 Use Current Location'}
+              </button>
+              {validMapsUrl && (
+                <a
+                  href={validMapsUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-secondary"
+                  style={{
+                    minHeight: '44px',
+                    padding: '0.5rem 0.9rem',
+                    fontSize: '0.9rem',
+                    color: '#0369a1',
+                    backgroundColor: '#e0f2fe',
+                  }}
+                >
+                  🗺 Open in Maps ↗
+                </a>
+              )}
+              {form.mapsUrl && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() =>
+                    setForm((prev) => ({ ...prev, mapsUrl: '', location: undefined }))
+                  }
+                  style={{ minHeight: '44px', padding: '0.5rem 0.8rem', fontSize: '0.9rem' }}
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+            <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: '0.25rem' }}>
+              Tap &ldquo;Use Current Location&rdquo; while on-site to save a Google Maps link automatically, or paste any Google Maps URL / &ldquo;lat, lng&rdquo; coordinates.
+              {form.location && (
+                <span style={{ marginLeft: '0.4rem', color: '#0369a1', fontWeight: 500 }}>
+                  (GPS: {form.location.lat.toFixed(5)}, {form.location.lng.toFixed(5)})
+                </span>
+              )}
             </div>
           </div>
 
@@ -574,7 +718,7 @@ export const BusinessEdit: React.FC = () => {
             <button
               type="button"
               className="btn btn-secondary"
-              onClick={() => navigate('/businesses')}
+              onClick={() => navigate(`/${basePath}`)}
               style={{ minHeight: '44px' }}
             >
               Cancel
@@ -585,7 +729,7 @@ export const BusinessEdit: React.FC = () => {
               disabled={saving}
               style={{ minHeight: '44px', minWidth: '120px' }}
             >
-              {saving ? 'Saving...' : isNew ? 'Create Business' : 'Save Changes'}
+              {saving ? 'Saving...' : isNew ? `Create ${singularTitle}` : 'Save Changes'}
             </button>
           </div>
         </div>
@@ -609,7 +753,7 @@ export const BusinessEdit: React.FC = () => {
             <div>
               <h3 style={{ fontSize: '1.2rem', margin: 0 }}>Scheduled Jobs &amp; Frequency</h3>
               <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
-                Jobs scheduled for this business, their frequencies, rounds, and pricing. Syncs live with the Rounds tab.
+                Jobs scheduled for this {singularLower}, their frequencies, rounds, and pricing. Syncs live with the Rounds tab.
               </p>
             </div>
             <button
@@ -628,7 +772,7 @@ export const BusinessEdit: React.FC = () => {
             </p>
           ) : jobGroups.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '1.5rem', color: 'var(--text-muted)' }}>
-              <p>This business is not assigned to any round yet.</p>
+              <p>This {singularLower} is not assigned to any round yet.</p>
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -888,7 +1032,9 @@ export const BusinessEdit: React.FC = () => {
             onClick={(e) => e.stopPropagation()}
           >
             <h3 style={{ marginBottom: '1rem', fontSize: '1.2rem' }}>
-              {editingJobModal.mode === 'edit' ? 'Edit Job & Frequency' : `Add Job – ${form.name || 'Business'}`}
+              {editingJobModal.mode === 'edit'
+                ? 'Edit Job & Frequency'
+                : `Add Job – ${form.name || singularTitle}`}
             </h3>
 
             <JobScheduleForm

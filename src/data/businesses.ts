@@ -9,6 +9,7 @@ import {
   where,
   onSnapshot,
   writeBatch,
+  deleteField,
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
 import { Business } from '../types';
@@ -69,7 +70,10 @@ export function watchBusiness(id: string, cb: (b: Business | null) => void): Uns
 }
 
 export async function saveBusiness(
-  b: Partial<Business> & { name: string }
+  b: Omit<Partial<Business>, 'location'> & {
+    name: string;
+    location?: Business['location'] | null;
+  }
 ): Promise<string> {
   const col = collection(db, 'businesses');
   const targetDoc = b.id ? doc(db, 'businesses', b.id) : doc(col);
@@ -81,9 +85,8 @@ export async function saveBusiness(
     updatedBy: user,
   };
   for (const [key, val] of Object.entries(b)) {
-    if (key !== 'id' && val !== undefined) {
-      data[key] = val;
-    }
+    if (key === 'id' || val === undefined) continue;
+    data[key] = val === null ? deleteField() : val;
   }
 
   await setDoc(targetDoc, data, { merge: true });

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Business, BusinessStatus, RoundEntry } from '../types';
+import { Business, BusinessStatus, ClientType, RoundEntry } from '../types';
 import {
   watchBusinesses,
   watchAllRoundEntries,
@@ -9,12 +9,24 @@ import {
 } from '../data/api';
 import { StatusBadge } from '../components/admin/StatusBadge';
 import { parseEmails } from '../lib/documents';
+import { buildGoogleMapsUrl, getCurrentPosition, normalizeMapsUrl } from '../lib/maps';
 import { BusinessJobGroup, groupEntriesByJob, parseIntervalFrequency } from '../lib/rounds';
 import { CleanHistoryModal } from '../components/business/CleanHistoryModal';
 import { BusinessFrequencyModal } from '../components/business/BusinessFrequencyModal';
 
-export const Businesses: React.FC = () => {
+export interface BusinessesProps {
+  clientType?: ClientType;
+}
+
+export const Businesses: React.FC<BusinessesProps> = ({ clientType = 'business' }) => {
   const navigate = useNavigate();
+  const isHouse = clientType === 'house';
+  const basePath = isHouse ? 'houses' : 'businesses';
+  const singularLower = isHouse ? 'house' : 'business';
+  const pluralLower = isHouse ? 'houses' : 'businesses';
+  const singularTitle = isHouse ? 'House' : 'Business';
+  const pluralTitle = isHouse ? 'Houses' : 'Businesses';
+
   const [businesses, setBusinesses] = useState<Business[]>([]);
   const [allEntries, setAllEntries] = useState<RoundEntry[]>([]);
   const [loading, setLoading] = useState(true);
@@ -22,6 +34,7 @@ export const Businesses: React.FC = () => {
   const [statusFilter, setStatusFilter] = useState<'all' | BusinessStatus>('all');
   const [emailFilter, setEmailFilter] = useState<'all' | 'hasEmail' | 'missingEmail'>('all');
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [pinningId, setPinningId] = useState<string | null>(null);
   const [selectedHistoryBusiness, setSelectedHistoryBusiness] = useState<Business | null>(null);
   const [frequencyBusiness, setFrequencyBusiness] = useState<Business | null>(null);
 
@@ -38,6 +51,20 @@ export const Businesses: React.FC = () => {
       unsubEntries();
     };
   }, []);
+
+  // Reset filters and open modals when switching between Businesses and Houses
+  useEffect(() => {
+    setSearch('');
+    setStatusFilter('all');
+    setEmailFilter('all');
+    setSelectedHistoryBusiness(null);
+    setFrequencyBusiness(null);
+  }, [clientType]);
+
+  const typedClients = useMemo(
+    () => businesses.filter((b) => (b.clientType || 'business') === clientType),
+    [businesses, clientType]
+  );
 
   const jobsByBusinessId = useMemo(() => {
     const map = new Map<string, BusinessJobGroup[]>();
@@ -62,7 +89,7 @@ export const Businesses: React.FC = () => {
       await syncOpenDaysForBusinessStatus(b.id, newStatus);
     } catch (err) {
       console.error('Failed to toggle status:', err);
-      alert('Error updating business status');
+      alert(`Error updating ${singularLower} status`);
     } finally {
       setUpdatingId(null);
     }
@@ -86,7 +113,7 @@ export const Businesses: React.FC = () => {
       await syncOpenDaysForBusinessStatus(b.id, newStatus);
     } catch (err) {
       console.error('Failed to change remove status:', err);
-      alert('Error updating business status');
+      alert(`Error updating ${singularLower} status`);
     } finally {
       setUpdatingId(null);
     }
@@ -124,7 +151,48 @@ export const Businesses: React.FC = () => {
     }
   };
 
-  const filteredBusinesses = businesses.filter((b) => {
+  const handlePinLocation = async (b: Business, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (pinningId === b.id) return;
+
+    try {
+      setPinningId(b.id);
+      const pos = await getCurrentPosition();
+      const mapsUrl = buildGoogleMapsUrl(pos.lat, pos.lng);
+      await saveBusiness({
+        ...b,
+        mapsUrl,
+        location: pos,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not get your current location.';
+      const pasted = window.prompt(
+        `${msg}\n\nPaste a Google Maps link or "lat, lng" coordinates for "${b.name}" (or cancel):`,
+        ''
+      );
+      if (pasted !== null && pasted.trim()) {
+        const normalized = normalizeMapsUrl(pasted);
+        if (!normalized) {
+          alert('Please enter a valid http(s) Google Maps link or "lat, lng" coordinates.');
+        } else {
+          try {
+            await saveBusiness({
+              ...b,
+              mapsUrl: normalized,
+              location: null,
+            });
+          } catch (saveErr) {
+            console.error('Failed to save maps link:', saveErr);
+            alert('Error saving Google Maps link');
+          }
+        }
+      }
+    } finally {
+      setPinningId(null);
+    }
+  };
+
+  const filteredBusinesses = typedClients.filter((b) => {
     if (statusFilter !== 'all' && b.status !== statusFilter) {
       return false;
     }
@@ -160,17 +228,19 @@ export const Businesses: React.FC = () => {
         }}
       >
         <div>
-          <h2 style={{ fontSize: '1.6rem', fontWeight: 700, margin: 0 }}>Businesses</h2>
+          <h2 style={{ fontSize: '1.6rem', fontWeight: 700, margin: 0 }}>{pluralTitle}</h2>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', marginTop: '0.2rem' }}>
-            Manage client businesses, status, and round configurations.
+            {isHouse
+              ? 'Manage residential clients, status, and round configurations.'
+              : 'Manage client businesses, status, and round configurations.'}
           </p>
         </div>
         <button
           className="btn"
           style={{ minHeight: '44px', padding: '0.6rem 1.2rem', gap: '0.4rem' }}
-          onClick={() => navigate('/businesses/new')}
+          onClick={() => navigate(`/${basePath}/new`)}
         >
-          <span>+</span> New Business
+          <span>+</span> New {singularTitle}
         </button>
       </div>
 
@@ -202,7 +272,7 @@ export const Businesses: React.FC = () => {
             <input
               id="biz-search"
               type="text"
-              placeholder="e.g. Cafe, Richmond..."
+              placeholder={isHouse ? 'e.g. Smith, Richmond...' : 'e.g. Cafe, Richmond...'}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               style={{
@@ -243,18 +313,18 @@ export const Businesses: React.FC = () => {
                 minHeight: '44px',
               }}
             >
-              <option value="all">All Statuses ({businesses.length})</option>
+              <option value="all">All Statuses ({typedClients.length})</option>
               <option value="active">
-                Active ({businesses.filter((b) => b.status === 'active').length})
+                Active ({typedClients.filter((b) => b.status === 'active').length})
               </option>
               <option value="paused">
-                Paused ({businesses.filter((b) => b.status === 'paused').length})
+                Paused ({typedClients.filter((b) => b.status === 'paused').length})
               </option>
               <option value="onRequest">
-                On Request ({businesses.filter((b) => b.status === 'onRequest').length})
+                On Request ({typedClients.filter((b) => b.status === 'onRequest').length})
               </option>
               <option value="removed">
-                Removed ({businesses.filter((b) => b.status === 'removed').length})
+                Removed ({typedClients.filter((b) => b.status === 'removed').length})
               </option>
             </select>
           </div>
@@ -286,12 +356,12 @@ export const Businesses: React.FC = () => {
                 minHeight: '44px',
               }}
             >
-              <option value="all">All ({businesses.length})</option>
+              <option value="all">All ({typedClients.length})</option>
               <option value="hasEmail">
-                Has Email ({businesses.filter((b) => b.email && b.email.trim()).length})
+                Has Email ({typedClients.filter((b) => b.email && b.email.trim()).length})
               </option>
               <option value="missingEmail">
-                ⚠ Missing Email ({businesses.filter((b) => !b.email || !b.email.trim()).length})
+                ⚠ Missing Email ({typedClients.filter((b) => !b.email || !b.email.trim()).length})
               </option>
             </select>
           </div>
@@ -309,7 +379,9 @@ export const Businesses: React.FC = () => {
               borderTop: '1px solid var(--border)',
             }}
           >
-            <span>Showing {filteredBusinesses.length} of {businesses.length} businesses</span>
+            <span>
+              Showing {filteredBusinesses.length} of {typedClients.length} {pluralLower}
+            </span>
             <button
               style={{
                 background: 'none',
@@ -330,10 +402,10 @@ export const Businesses: React.FC = () => {
         )}
       </div>
 
-      {/* Business List */}
+      {/* Client List */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: '3rem 1rem', color: 'var(--text-muted)' }}>
-          Loading businesses...
+          Loading {pluralLower}...
         </div>
       ) : filteredBusinesses.length === 0 ? (
         <div
@@ -345,11 +417,11 @@ export const Businesses: React.FC = () => {
           }}
         >
           <div style={{ fontSize: '1.2rem', fontWeight: 600, marginBottom: '0.5rem' }}>
-            No businesses found
+            No {pluralLower} found
           </div>
           <p style={{ margin: 0, fontSize: '0.9rem' }}>
-            {businesses.length === 0
-              ? 'No businesses have been added yet.'
+            {typedClients.length === 0
+              ? `No ${pluralLower} have been added yet.`
               : 'Try adjusting your search query or status filter.'}
           </p>
         </div>
@@ -357,11 +429,13 @@ export const Businesses: React.FC = () => {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
           {filteredBusinesses.map((b) => {
             const isUpdating = updatingId === b.id;
+            const isPinning = pinningId === b.id;
+            const safeMapsUrl = normalizeMapsUrl(b.mapsUrl || '');
             return (
               <div
                 key={b.id}
                 className="card"
-                onClick={() => navigate(`/businesses/${b.id}`)}
+                onClick={() => navigate(`/${basePath}/${b.id}`)}
                 style={{
                   margin: 0,
                   cursor: 'pointer',
@@ -568,6 +642,41 @@ export const Businesses: React.FC = () => {
                   }}
                   onClick={(e) => e.stopPropagation()}
                 >
+                  {safeMapsUrl ? (
+                    <a
+                      href={safeMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-secondary"
+                      style={{
+                        minHeight: '38px',
+                        padding: '0.35rem 0.75rem',
+                        fontSize: '0.85rem',
+                        color: '#0369a1',
+                        backgroundColor: '#e0f2fe',
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      title={`Open location in Google Maps: ${safeMapsUrl}`}
+                    >
+                      📍 Maps
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{
+                        minHeight: '38px',
+                        padding: '0.35rem 0.75rem',
+                        fontSize: '0.85rem',
+                      }}
+                      onClick={(e) => handlePinLocation(b, e)}
+                      disabled={isPinning}
+                      title="Save current GPS location as a Google Maps link"
+                    >
+                      {isPinning ? '📍 Locating...' : '📍 Pin Location'}
+                    </button>
+                  )}
+
                   <button
                     className="btn btn-secondary"
                     style={{
@@ -593,7 +702,7 @@ export const Businesses: React.FC = () => {
                       e.stopPropagation();
                       setSelectedHistoryBusiness(b);
                     }}
-                    title="View clean history for this business"
+                    title={`View clean history for this ${singularLower}`}
                   >
                     📋 History
                   </button>
@@ -621,7 +730,7 @@ export const Businesses: React.FC = () => {
                       padding: '0.35rem 0.75rem',
                       fontSize: '0.85rem',
                     }}
-                    onClick={() => navigate(`/businesses/${b.id}`)}
+                    onClick={() => navigate(`/${basePath}/${b.id}`)}
                   >
                     Edit
                   </button>

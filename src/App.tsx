@@ -90,8 +90,17 @@ const AppRoutes: React.FC = () => {
               <>
                 <Route path="/" element={<TodayRun />} />
                 <Route path="/day/:dayId" element={<DaySummary />} />
-                <Route path="/businesses" element={<Businesses />} />
-                <Route path="/businesses/:id" element={<BusinessEdit />} />
+                <Route path="/clients" element={<Navigate to="/businesses" replace />} />
+                <Route path="/businesses" element={<Businesses clientType="business" />} />
+                <Route
+                  path="/businesses/:id"
+                  element={<BusinessEdit defaultClientType="business" />}
+                />
+                <Route path="/houses" element={<Businesses clientType="house" />} />
+                <Route
+                  path="/houses/:id"
+                  element={<BusinessEdit defaultClientType="house" />}
+                />
                 <Route path="/rounds" element={<Rounds />} />
                 <Route path="/notes" element={<Notes />} />
                 <Route path="/pending" element={<Pending />} />
