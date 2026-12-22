@@ -699,7 +699,7 @@ export const QuoteModal: React.FC<QuoteModalProps> = ({ quote, onClose, onSaved 
                 <input
                   ref={fileInputRef}
                   type="file"
-                  accept="image/*"
+                  accept="image/*,.heic,.heif"
                   multiple
                   style={{ display: 'none' }}
                   onChange={handleSelectPhotos}

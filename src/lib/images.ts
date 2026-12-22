@@ -40,9 +40,16 @@ export function estimateDataUrlBytes(dataUrl: string): number {
   return Math.max(0, Math.floor((base64.length * 3) / 4) - padding);
 }
 
-function loadImageFromFile(file: File): Promise<HTMLImageElement> {
+export function isHeicFileNameOrType(file: Pick<File, 'name' | 'type'>): boolean {
+  return (
+    /(^image\/heic|^image\/heif)/i.test(file.type || '') ||
+    /\.(heic|heif)$/i.test(file.name || '')
+  );
+}
+
+function loadImageFromBlob(blob: Blob, displayName: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
-    const objectUrl = URL.createObjectURL(file);
+    const objectUrl = URL.createObjectURL(blob);
     const img = new Image();
     img.onload = () => {
       URL.revokeObjectURL(objectUrl);
@@ -50,10 +57,31 @@ function loadImageFromFile(file: File): Promise<HTMLImageElement> {
     };
     img.onerror = () => {
       URL.revokeObjectURL(objectUrl);
-      reject(new Error(`Could not read image "${file.name}".`));
+      reject(new Error(`Could not read image "${displayName}".`));
     };
     img.src = objectUrl;
   });
+}
+
+async function decodeImageWithHeicFallback(file: File): Promise<HTMLImageElement> {
+  try {
+    return await loadImageFromBlob(file, file.name);
+  } catch (nativeErr) {
+    // Dynamically import heic-to so the WASM decoder is only fetched when needed
+    const { heicTo, isHeic } = await import('heic-to');
+    const looksLikeHeic = isHeicFileNameOrType(file) || (await isHeic(file).catch(() => false));
+    if (looksLikeHeic) {
+      const jpegBlob = await heicTo({
+        blob: file,
+        type: 'image/jpeg',
+        quality: 0.9,
+      });
+      return loadImageFromBlob(jpegBlob, file.name);
+    }
+    throw new Error(
+      `Could not read image "${file.name}". Supported formats include JPEG, PNG, WebP, and HEIC.`
+    );
+  }
 }
 
 function encodeCanvas(
@@ -84,6 +112,7 @@ function encodeCanvas(
 /**
  * Compresses an uploaded image file client-side to WebP (or JPEG fallback),
  * ensuring the resulting data URL stays comfortably below Firestore's 1 MiB doc limit.
+ * Automatically decodes HEIC/HEIF photos when the browser cannot read them natively.
  */
 export async function compressImageFile(
   file: File,
@@ -92,7 +121,7 @@ export async function compressImageFile(
   const maxDimension = opts?.maxDimension ?? 1280;
   const quality = opts?.quality ?? 0.75;
 
-  const img = await loadImageFromFile(file);
+  const img = await decodeImageWithHeicFallback(file);
   const srcWidth = img.naturalWidth || img.width;
   const srcHeight = img.naturalHeight || img.height;
 

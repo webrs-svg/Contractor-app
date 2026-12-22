@@ -74,6 +74,12 @@ export function formatRelativeTime(dateStr: string): string {
   }
 }
 
+export function filterCompletedCleanRecords(
+  records: BusinessCleanRecord[]
+): BusinessCleanRecord[] {
+  return records.filter((r) => r.status === 'done');
+}
+
 export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
   businessId,
   businessName,
@@ -88,7 +94,7 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
 
   const [records, setRecords] = useState<BusinessCleanRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [filterStatus, setFilterStatus] = useState<'all' | 'done' | 'notDone' | 'unpaid'>('all');
+  const [filterStatus, setFilterStatus] = useState<'done' | 'unpaid'>('done');
   const [search, setSearch] = useState('');
   const [updatingIds, setUpdatingIds] = useState<Record<string, boolean>>({});
   const [markingAllPaid, setMarkingAllPaid] = useState(false);
@@ -101,7 +107,7 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
     setLoading(true);
     try {
       const list = await listBusinessCleanHistory(businessId);
-      setRecords(list);
+      setRecords(filterCompletedCleanRecords(list));
     } catch (err) {
       console.error('Failed to load clean history:', err);
     } finally {
@@ -223,9 +229,8 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
 
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
-      if (filterStatus === 'done' && r.status !== 'done') return false;
-      if (filterStatus === 'unpaid' && !(r.status === 'done' && isUnpaid(r))) return false;
-      if (filterStatus === 'notDone' && r.status !== 'notDone') return false;
+      if (r.status !== 'done') return false;
+      if (filterStatus === 'unpaid' && !isUnpaid(r)) return false;
       if (search.trim()) {
         const q = search.toLowerCase();
         const matchRound = (r.roundId || '').toLowerCase().includes(q);
@@ -285,8 +290,8 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
             </div>
             <p style={{ margin: 0, fontSize: '0.85rem', color: 'var(--text-muted)' }}>
               {businessName
-                ? `All cleans and visits recorded for ${businessName}.`
-                : 'All cleans and visits recorded for this business.'}
+                ? `Completed cleans recorded for ${businessName}.`
+                : 'Completed cleans recorded for this client.'}
             </p>
           </div>
           <button
@@ -507,22 +512,6 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
         <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
           <button
             type="button"
-            onClick={() => setFilterStatus('all')}
-            style={{
-              padding: '0.35rem 0.65rem',
-              borderRadius: '4px',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              border: '1px solid var(--border)',
-              backgroundColor: filterStatus === 'all' ? 'var(--primary)' : 'white',
-              color: filterStatus === 'all' ? 'white' : 'var(--text)',
-              cursor: 'pointer',
-            }}
-          >
-            All ({records.length})
-          </button>
-          <button
-            type="button"
             onClick={() => setFilterStatus('done')}
             style={{
               padding: '0.35rem 0.65rem',
@@ -535,7 +524,7 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
               cursor: 'pointer',
             }}
           >
-            ✓ Done ({records.filter((r) => r.status === 'done').length})
+            ✓ Done ({records.length})
           </button>
           <button
             type="button"
@@ -552,22 +541,6 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
             }}
           >
             ⚠ Unpaid ({metrics.unpaidCount})
-          </button>
-          <button
-            type="button"
-            onClick={() => setFilterStatus('notDone')}
-            style={{
-              padding: '0.35rem 0.65rem',
-              borderRadius: '4px',
-              fontSize: '0.8rem',
-              fontWeight: 600,
-              border: '1px solid var(--border)',
-              backgroundColor: filterStatus === 'notDone' ? 'var(--warning)' : 'white',
-              color: filterStatus === 'notDone' ? 'white' : 'var(--text)',
-              cursor: 'pointer',
-            }}
-          >
-            ✕ Skipped ({records.filter((r) => r.status === 'notDone').length})
           </button>
         </div>
         <input
@@ -608,7 +581,7 @@ export const CleanHistoryView: React.FC<CleanHistoryViewProps> = ({
           </div>
           <p style={{ margin: 0, fontSize: '0.85rem' }}>
             {records.length === 0
-              ? "When this business is cleaned or visited during a daily run (Today's Run), the visit records will appear here."
+              ? "When this client is marked done during a daily run (Today's Run), completed cleans will appear here."
               : 'Try selecting a different filter or clearing your search query.'}
           </p>
         </div>

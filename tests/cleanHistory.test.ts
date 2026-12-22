@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { formatDateDisplay, formatRelativeTime } from '../src/components/business/CleanHistoryView';
+import {
+  filterCompletedCleanRecords,
+  formatDateDisplay,
+  formatRelativeTime,
+} from '../src/components/business/CleanHistoryView';
 import { BusinessCleanRecord } from '../src/types';
 
 describe('Clean History View and Utilities', () => {
@@ -86,6 +90,26 @@ describe('Clean History View and Utilities', () => {
         isExtra: true,
       },
     ];
+
+    it('filterCompletedCleanRecords excludes pending and notDone visits', () => {
+      const withPending: BusinessCleanRecord[] = [
+        ...mockRecords,
+        {
+          id: 'visit-pending',
+          dayId: '2026-12-22_MON1',
+          date: '2026-12-22',
+          roundId: 'MON1',
+          status: 'pending',
+          price: 55,
+          amount: 55,
+          payment: 'cash',
+          isExtra: false,
+        },
+      ];
+      const completed = filterCompletedCleanRecords(withPending);
+      expect(completed).toHaveLength(3);
+      expect(completed.every((r) => r.status === 'done')).toBe(true);
+    });
 
     it('computes correct metrics from clean history records', () => {
       const doneList = mockRecords.filter((r) => r.status === 'done');

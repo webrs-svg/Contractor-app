@@ -1092,7 +1092,7 @@ export const BusinessEdit: React.FC<BusinessEditProps> = ({
               <input
                 ref={photoInputRef}
                 type="file"
-                accept="image/*"
+                accept="image/*,.heic,.heif"
                 multiple
                 style={{ display: 'none' }}
                 onChange={handleAddClientPhotos}

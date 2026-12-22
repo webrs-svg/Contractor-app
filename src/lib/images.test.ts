@@ -1,5 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { computeScaledDimensions, estimateDataUrlBytes } from './images';
+import {
+  computeScaledDimensions,
+  estimateDataUrlBytes,
+  isHeicFileNameOrType,
+} from './images';
 
 describe('image helpers', () => {
   describe('computeScaledDimensions', () => {
@@ -56,6 +60,23 @@ describe('image helpers', () => {
       expect(estimateDataUrlBytes('data:text/plain;base64,SGV5IQ==')).toBe(4);
       // "ABC" = 3 bytes -> "QUJD" (length 4, no padding)
       expect(estimateDataUrlBytes('data:text/plain;base64,QUJD')).toBe(3);
+    });
+  });
+
+  describe('isHeicFileNameOrType', () => {
+    it('detects HEIC and HEIF files by extension or MIME type', () => {
+      expect(isHeicFileNameOrType({ name: '65447.heic', type: '' })).toBe(true);
+      expect(isHeicFileNameOrType({ name: 'IMG_1024.HEIC', type: '' })).toBe(true);
+      expect(isHeicFileNameOrType({ name: 'photo.heif', type: '' })).toBe(true);
+      expect(isHeicFileNameOrType({ name: 'photo.bin', type: 'image/heic' })).toBe(true);
+      expect(isHeicFileNameOrType({ name: 'photo.bin', type: 'image/heif' })).toBe(true);
+      expect(isHeicFileNameOrType({ name: 'photo.bin', type: 'image/heic-sequence' })).toBe(true);
+    });
+
+    it('returns false for standard non-HEIC image formats', () => {
+      expect(isHeicFileNameOrType({ name: 'photo.jpg', type: 'image/jpeg' })).toBe(false);
+      expect(isHeicFileNameOrType({ name: 'photo.png', type: 'image/png' })).toBe(false);
+      expect(isHeicFileNameOrType({ name: 'photo.webp', type: 'image/webp' })).toBe(false);
     });
   });
 });

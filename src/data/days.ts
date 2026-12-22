@@ -1617,13 +1617,14 @@ export async function listBusinessCleanHistory(
     if (cg) {
       const q = query(cg, where('businessId', '==', businessId));
       const snap = await getDocs(q);
-      const dayIds = snap.docs
+      const doneDocs = snap.docs.filter((d) => (d.data() as Visit).status === 'done');
+      const dayIds = doneDocs
         .map((d) => d.ref.parent.parent?.id)
         .filter((id): id is string => Boolean(id));
       const dayMap = dayIds.length > 0 ? await fetchDaysByIds(dayIds) : new Map<string, Day>();
 
       const records: BusinessCleanRecord[] = [];
-      for (const vDoc of snap.docs) {
+      for (const vDoc of doneDocs) {
         const v = vDoc.data() as Visit;
         const dayDocRef = vDoc.ref.parent.parent;
         const dayId = dayDocRef ? dayDocRef.id : '';
@@ -1665,16 +1666,18 @@ export async function listBusinessCleanHistory(
       const roundId = dayData.roundId || (dDoc.id.split('_')[1] as RoundId | undefined);
       const vCol = collection(db, 'days', dDoc.id, 'visits');
       const vSnap = await getDocs(query(vCol, where('businessId', '==', businessId)));
-      return vSnap.docs.map((vDoc) =>
-        mapVisitToCleanRecord(
-          vDoc.id,
-          dDoc.id,
-          date,
-          roundId,
-          vDoc.data() as Visit,
-          { id: dDoc.id, ...dayData }
-        )
-      );
+      return vSnap.docs
+        .filter((vDoc) => (vDoc.data() as Visit).status === 'done')
+        .map((vDoc) =>
+          mapVisitToCleanRecord(
+            vDoc.id,
+            dDoc.id,
+            date,
+            roundId,
+            vDoc.data() as Visit,
+            { id: dDoc.id, ...dayData }
+          )
+        );
     });
 
     const resolvedPerDay = await Promise.all(perDayPromises);
