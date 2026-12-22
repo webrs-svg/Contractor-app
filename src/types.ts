@@ -21,6 +21,50 @@ export interface ClientLocation {
   lng: number;
 }
 
+export interface ClientPriceHistoryEntry {
+  date: string;
+  from?: number;
+  to: number;
+  by?: string;
+  jobDescription?: string;
+  source?: 'quote' | 'schedule' | 'manual';
+}
+
+export interface ClientPhoto {
+  id: string;
+  dataUrl: string;
+  mimeType: string;
+  width: number;
+  height: number;
+  sizeBytes: number;
+  createdAt: number;
+  createdBy: string;
+}
+
+export interface Quote {
+  id: string;
+  clientType: ClientType;
+  name: string;
+  suburb: string;
+  street?: string;
+  address?: string;
+  mapsUrl?: string;
+  location?: ClientLocation;
+  defaultPayment: PaymentType;
+  accountCycle?: string;
+  accessInfo?: string;
+  contacts?: string;
+  email?: string;
+  permanentNotes?: string;
+  jobDescription: string;
+  price: number;
+  photoCount?: number;
+  createdAt: number;
+  createdBy: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
 export interface Business {
   id: string;
   clientType?: ClientType;
@@ -38,6 +82,7 @@ export interface Business {
   permanentNotes?: string;
   status: BusinessStatus;
   statusNote?: string;
+  priceHistory?: ClientPriceHistoryEntry[];
   updatedAt: number;
   updatedBy: string;
 }

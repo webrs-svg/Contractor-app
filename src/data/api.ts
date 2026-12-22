@@ -6,7 +6,22 @@ export {
   watchBusiness,
   saveBusiness,
   deleteBusiness,
+  recordBusinessPriceHistory,
 } from './businesses';
+
+export {
+  watchQuotes,
+  saveQuote,
+  deleteQuote,
+  watchQuotePhotos,
+  listQuotePhotos,
+  addQuotePhoto,
+  deleteQuotePhoto,
+  watchClientPhotos,
+  addClientPhoto,
+  deleteClientPhoto,
+  approveQuote,
+} from './quotes';
 
 export {
   listRounds,

@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import {
   Business,
   BusinessStatus,
+  ClientPhoto,
   ClientType,
   PaymentType,
   RoundEntry,
@@ -15,10 +16,15 @@ import {
   watchAllRoundEntries,
   deleteBusinessJob,
   syncOpenDaysForBusinessStatus,
+  watchClientPhotos,
+  addClientPhoto,
+  deleteClientPhoto,
 } from '../data/api';
 import { StatusBadge } from '../components/admin/StatusBadge';
 import { parseEmails } from '../lib/documents';
 import { buildGoogleMapsUrl, getCurrentPosition, normalizeMapsUrl } from '../lib/maps';
+import { compressImageFile, MAX_PHOTOS_PER_RECORD } from '../lib/images';
+import { buildClientPriceHistory, buildCurrentJobPrices } from '../lib/priceHistory';
 import {
   BusinessJobGroup,
   groupEntriesByJob,
@@ -168,7 +174,74 @@ export const BusinessEdit: React.FC<BusinessEditProps> = ({
     return () => unsub();
   }, [id, isNew]);
 
+  // Client photos (carried over from approved quotes or added directly)
+  const [clientPhotos, setClientPhotos] = useState<ClientPhoto[]>([]);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoLightboxUrl, setPhotoLightboxUrl] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (isNew || !id) {
+      setClientPhotos([]);
+      return;
+    }
+    const unsub = watchClientPhotos(id, (list) => {
+      setClientPhotos(list);
+    });
+    return () => unsub();
+  }, [id, isNew]);
+
   const jobGroups = useMemo(() => groupEntriesByJob(roundEntries), [roundEntries]);
+  const currentJobPrices = useMemo(
+    () => buildCurrentJobPrices(roundEntries),
+    [roundEntries]
+  );
+  const clientPriceHistory = useMemo(
+    () => buildClientPriceHistory(form, roundEntries),
+    [form, roundEntries]
+  );
+
+  const handleAddClientPhotos = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (!id || isNew) return;
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (files.length === 0) return;
+
+    const remaining = MAX_PHOTOS_PER_RECORD - clientPhotos.length;
+    if (remaining <= 0) {
+      alert(`You can attach up to ${MAX_PHOTOS_PER_RECORD} photos per client.`);
+      return;
+    }
+
+    const toProcess = files.slice(0, remaining);
+    if (files.length > remaining) {
+      alert(`Only adding the first ${remaining} photo(s) (max ${MAX_PHOTOS_PER_RECORD}).`);
+    }
+
+    try {
+      setUploadingPhoto(true);
+      for (const file of toProcess) {
+        const compressed = await compressImageFile(file);
+        await addClientPhoto(id, compressed);
+      }
+    } catch (err) {
+      console.error('Failed to add client photo:', err);
+      alert(err instanceof Error ? err.message : 'Failed to process photo.');
+    } finally {
+      setUploadingPhoto(false);
+    }
+  };
+
+  const handleDeleteClientPhoto = async (photoId: string) => {
+    if (!id || isNew) return;
+    if (!window.confirm('Remove this photo?')) return;
+    try {
+      await deleteClientPhoto(id, photoId);
+    } catch (err) {
+      console.error('Failed to delete photo:', err);
+      alert('Error deleting photo.');
+    }
+  };
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>
@@ -232,8 +305,10 @@ export const BusinessEdit: React.FC<BusinessEditProps> = ({
       setSaving(true);
       const prevStatus = loadedStatusRef.current;
       const nextStatus: BusinessStatus = form.status || 'active';
+      // Strip priceHistory so editing client details never overwrites concurrent history writes
+      const { priceHistory: _ignoredPriceHistory, ...formWithoutHistory } = form;
       const savedId = await saveBusiness({
-        ...form,
+        ...formWithoutHistory,
         id: isNew ? undefined : id,
         clientType: effectiveClientType,
         name: form.name.trim(),
@@ -990,6 +1065,116 @@ export const BusinessEdit: React.FC<BusinessEditProps> = ({
         </div>
       )}
 
+      {/* Client Photos Section */}
+      {!isNew && id && (
+        <div id="client-photos" className="card" style={{ marginTop: '1.5rem' }}>
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '0.5rem',
+              borderBottom: '1px solid var(--border)',
+              paddingBottom: '0.65rem',
+              marginBottom: clientPhotos.length > 0 ? '0.85rem' : '0.5rem',
+            }}
+          >
+            <div>
+              <h3 style={{ fontSize: '1.2rem', margin: 0 }}>
+                Photos ({clientPhotos.length}/{MAX_PHOTOS_PER_RECORD})
+              </h3>
+              <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+                Reference photos carried over from quotes or uploaded here.
+              </p>
+            </div>
+            <div>
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                style={{ display: 'none' }}
+                onChange={handleAddClientPhotos}
+              />
+              <button
+                type="button"
+                className="btn btn-secondary"
+                disabled={uploadingPhoto || clientPhotos.length >= MAX_PHOTOS_PER_RECORD}
+                onClick={() => photoInputRef.current?.click()}
+                style={{ minHeight: '38px', padding: '0.35rem 0.85rem', fontSize: '0.85rem' }}
+              >
+                {uploadingPhoto ? 'Compressing...' : '+ Add Photos'}
+              </button>
+            </div>
+          </div>
+
+          {clientPhotos.length === 0 ? (
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              No photos attached yet.
+            </div>
+          ) : (
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))',
+                gap: '0.65rem',
+              }}
+            >
+              {clientPhotos.map((p) => (
+                <div
+                  key={p.id}
+                  style={{
+                    position: 'relative',
+                    borderRadius: '6px',
+                    overflow: 'hidden',
+                    border: '1px solid var(--border)',
+                    backgroundColor: '#f8fafc',
+                  }}
+                >
+                  <img
+                    src={p.dataUrl}
+                    alt={`${form.name || singularTitle} photo`}
+                    onClick={() => setPhotoLightboxUrl(p.dataUrl)}
+                    style={{
+                      width: '100%',
+                      height: '100px',
+                      objectFit: 'cover',
+                      display: 'block',
+                      cursor: 'zoom-in',
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteClientPhoto(p.id)}
+                    title="Remove photo"
+                    style={{
+                      position: 'absolute',
+                      top: '4px',
+                      right: '4px',
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '50%',
+                      border: 'none',
+                      backgroundColor: 'rgba(0,0,0,0.65)',
+                      color: 'white',
+                      fontSize: '0.78rem',
+                      lineHeight: 1,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                    }}
+                  >
+                    ✕
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* History of Cleans Section */}
       {!isNew && id && (
         <div id="clean-history" className="card" style={{ marginTop: '1.5rem' }}>
@@ -997,6 +1182,165 @@ export const BusinessEdit: React.FC<BusinessEditProps> = ({
             businessId={id}
             businessName={form.name}
             showTitle={true}
+          />
+        </div>
+      )}
+
+      {/* Price History Section (directly below Clean History) */}
+      {!isNew && id && (
+        <div id="price-history" className="card" style={{ marginTop: '1.5rem' }}>
+          <h3
+            style={{
+              fontSize: '1.2rem',
+              margin: 0,
+              borderBottom: '1px solid var(--border)',
+              paddingBottom: '0.65rem',
+              marginBottom: '0.85rem',
+            }}
+          >
+            Price History
+          </h3>
+
+          {currentJobPrices.length > 0 && (
+            <div style={{ marginBottom: '1rem' }}>
+              <div
+                style={{
+                  fontSize: '0.78rem',
+                  fontWeight: 700,
+                  color: 'var(--text-muted)',
+                  textTransform: 'uppercase',
+                  letterSpacing: '0.03em',
+                  marginBottom: '0.4rem',
+                }}
+              >
+                Current Scheduled Price{currentJobPrices.length > 1 ? 's' : ''}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+                {currentJobPrices.map((jp, idx) => (
+                  <span
+                    key={`${jp.price}-${jp.jobDescription}-${idx}`}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.35rem',
+                      fontSize: '0.88rem',
+                      padding: '0.3rem 0.65rem',
+                      borderRadius: '6px',
+                      backgroundColor: jp.active ? '#ecfdf5' : '#f1f5f9',
+                      border: jp.active ? '1px solid #a7f3d0' : '1px solid #cbd5e1',
+                      color: '#0f172a',
+                    }}
+                  >
+                    <strong style={{ color: '#15803d' }}>${jp.price}</strong>
+                    {jp.jobDescription && (
+                      <span style={{ color: '#475569' }}>— {jp.jobDescription}</span>
+                    )}
+                    {!jp.active && (
+                      <span style={{ fontSize: '0.72rem', color: '#64748b' }}>(Inactive)</span>
+                    )}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div
+            style={{
+              fontSize: '0.78rem',
+              fontWeight: 700,
+              color: 'var(--text-muted)',
+              textTransform: 'uppercase',
+              letterSpacing: '0.03em',
+              marginBottom: '0.45rem',
+            }}
+          >
+            Price Change Log
+          </div>
+
+          {clientPriceHistory.length === 0 ? (
+            <div style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+              No price changes recorded yet. Future price updates will be tracked here automatically with the date.
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+              {clientPriceHistory.map((h, i) => (
+                <div
+                  key={`${h.date}-${h.from ?? 'init'}-${h.to}-${h.jobDescription || ''}-${i}`}
+                  style={{
+                    border: '1px solid var(--border)',
+                    borderRadius: '6px',
+                    padding: '0.55rem 0.75rem',
+                    fontSize: '0.88rem',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: '0.4rem',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.82rem' }}>{h.date}</span>
+                    <span style={{ fontWeight: 700, color: '#0f172a' }}>
+                      {h.from !== undefined
+                        ? `$${h.from} → $${h.to}`
+                        : h.source === 'quote'
+                        ? `Quoted: $${h.to}`
+                        : `Initial: $${h.to}`}
+                    </span>
+                    {h.jobDescription && (
+                      <span
+                        style={{
+                          fontSize: '0.78rem',
+                          backgroundColor: '#f1f5f9',
+                          color: '#334155',
+                          padding: '0.1rem 0.45rem',
+                          borderRadius: '4px',
+                        }}
+                      >
+                        {h.jobDescription}
+                      </span>
+                    )}
+                  </div>
+                  {isAdmin && h.by && (
+                    <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem' }}>
+                      by {formatUserDisplayName(h.by, settings)}
+                    </span>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Client Photo Lightbox */}
+      {photoLightboxUrl && (
+        <div
+          style={{
+            position: 'fixed',
+            top: 0,
+            left: 0,
+            right: 0,
+            bottom: 0,
+            backgroundColor: 'rgba(0, 0, 0, 0.88)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '1rem',
+            zIndex: 1100,
+            cursor: 'zoom-out',
+          }}
+          onClick={() => setPhotoLightboxUrl(null)}
+        >
+          <img
+            src={photoLightboxUrl}
+            alt="Full size client photo"
+            style={{
+              maxWidth: '95vw',
+              maxHeight: '90vh',
+              objectFit: 'contain',
+              borderRadius: '6px',
+            }}
           />
         </div>
       )}

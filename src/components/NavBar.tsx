@@ -23,6 +23,9 @@ export const NavBar: React.FC = () => {
         >
           Clients
         </NavLink>
+        <NavLink to="/quotes" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+          Quotes
+        </NavLink>
         <NavLink to="/rounds" className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
           Rounds
         </NavLink>

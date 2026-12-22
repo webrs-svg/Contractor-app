@@ -14,6 +14,7 @@ import { Notes } from './pages/Notes';
 import { Pending } from './pages/Pending';
 import { Monthly } from './pages/Monthly';
 import { Settings } from './pages/Settings';
+import { Quotes } from './pages/Quotes';
 
 const AppRoutes: React.FC = () => {
   const { user, setUser, accessState } = useCurrentUser();
@@ -101,6 +102,7 @@ const AppRoutes: React.FC = () => {
                   path="/houses/:id"
                   element={<BusinessEdit defaultClientType="house" />}
                 />
+                <Route path="/quotes" element={<Quotes />} />
                 <Route path="/rounds" element={<Rounds />} />
                 <Route path="/notes" element={<Notes />} />
                 <Route path="/pending" element={<Pending />} />

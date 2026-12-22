@@ -12,6 +12,8 @@ export interface JobScheduleFormProps {
   businessId: string;
   initialJob?: BusinessJobGroup | null;
   defaultGroup?: string;
+  defaultJobDescription?: string;
+  defaultPrice?: number;
   defaultRoundIds?: RoundId[];
   currentRoundId?: RoundId;
   onSaved: () => void;
@@ -28,15 +30,23 @@ export const JobScheduleForm: React.FC<JobScheduleFormProps> = ({
   businessId,
   initialJob,
   defaultGroup = '',
+  defaultJobDescription = '',
+  defaultPrice,
   defaultRoundIds,
   currentRoundId,
   onSaved,
   onCancel,
   onDeleted,
 }) => {
-  const [jobDescription, setJobDescription] = useState(initialJob?.jobDescription || '');
+  const [jobDescription, setJobDescription] = useState(
+    initialJob?.jobDescription || defaultJobDescription || ''
+  );
   const [price, setPrice] = useState(
-    initialJob ? String(initialJob.price ?? 0) : '0'
+    initialJob
+      ? String(initialJob.price ?? 0)
+      : defaultPrice !== undefined
+      ? String(defaultPrice)
+      : '0'
   );
   const [group, setGroup] = useState(initialJob?.group || defaultGroup || '');
   const [selectedRounds, setSelectedRounds] = useState<RoundId[]>(

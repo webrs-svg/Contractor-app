@@ -31,8 +31,17 @@ rules_version = '2';
 //
 // Collection: businesses/{businessId}
 // Fields:
-//   - name: string, suburb: string, street?, address?, defaultPayment, accountCycle?,
-//     accessInfo?, contacts?, email?, permanentNotes?, status, statusNote?, updatedAt, updatedBy
+//   - clientType?, name: string, suburb: string, street?, address?, mapsUrl?, location?,
+//     defaultPayment, accountCycle?, accessInfo?, contacts?, email?, permanentNotes?,
+//     status, statusNote?, priceHistory?, updatedAt, updatedBy
+//   - Subcollection: photos/{photoId} (compressed client/quote photos)
+//
+// Collection: quotes/{quoteId}
+// Fields:
+//   - clientType, name: string, suburb: string, street?, address?, mapsUrl?, location?,
+//     defaultPayment, accountCycle?, accessInfo?, contacts?, email?, permanentNotes?,
+//     jobDescription, price, photoCount?, createdAt, createdBy, updatedAt, updatedBy
+//   - Subcollection: photos/{photoId} (compressed quote photos)
 //
 // Collection: rounds/{roundId}
 // Fields:
@@ -115,6 +124,10 @@ service cloud.firestore {
     }
 
     match /businesses/{doc=**} {
+      allow read, write: if isApproved();
+    }
+
+    match /quotes/{doc=**} {
       allow read, write: if isApproved();
     }
 

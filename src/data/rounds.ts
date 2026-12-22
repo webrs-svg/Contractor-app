@@ -13,7 +13,7 @@ import {
   deleteField,
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import { Round, RoundEntry, RoundId } from '../types';
+import { ClientPriceHistoryEntry, Round, RoundEntry, RoundId } from '../types';
 import {
   assignJobKeys,
   formatFrequencyFromRounds,
@@ -22,7 +22,7 @@ import {
   stripIntervalFromExtraInfo,
 } from '../lib/rounds';
 import { syncVisitsForRoundEntryChange, syncVisitsOrderForRound } from './days';
-import { listBusinesses } from './businesses';
+import { recordBusinessPriceHistory } from './businesses';
 
 export type Unsubscribe = () => void;
 
@@ -107,7 +107,8 @@ export function watchAllRoundEntries(
 }
 
 export async function saveRoundEntry(
-  entry: Partial<RoundEntry> & { businessId: string; roundId: RoundId }
+  entry: Partial<RoundEntry> & { businessId: string; roundId: RoundId },
+  options?: { skipBusinessPriceHistory?: boolean }
 ): Promise<string> {
   const col = collection(db, 'roundEntries');
   const targetDoc = entry.id ? doc(db, 'roundEntries', entry.id) : doc(col);
@@ -123,17 +124,17 @@ export async function saveRoundEntry(
   }
 
   const priceHistory = existingData?.priceHistory ? [...existingData.priceHistory] : (entry.priceHistory ? [...entry.priceHistory] : []);
-
-  if (
+  const priceChanged =
     existingData !== null &&
     typeof entry.price === 'number' &&
     existingData.price !== undefined &&
-    entry.price !== existingData.price
-  ) {
+    entry.price !== existingData.price;
+
+  if (priceChanged) {
     priceHistory.push({
       date: today,
-      from: existingData.price,
-      to: entry.price,
+      from: existingData!.price,
+      to: entry.price!,
       by: user,
     });
   }
@@ -167,6 +168,22 @@ export async function saveRoundEntry(
   }
 
   await setDoc(targetDoc, dataToSave, { merge: true });
+
+  if (priceChanged && !options?.skipBusinessPriceHistory) {
+    try {
+      await recordBusinessPriceHistory(entry.businessId, {
+        date: today,
+        from: existingData!.price,
+        to: entry.price!,
+        by: user,
+        jobDescription: (dataToSave.jobDescription || '').trim() || undefined,
+        source: 'schedule',
+      });
+    } catch (err) {
+      console.warn('Warning: recordBusinessPriceHistory failed in saveRoundEntry:', err);
+    }
+  }
+
   return targetDoc.id;
 }
 
@@ -271,6 +288,30 @@ export async function updateBusinessRounds(params: {
   const toAdd = targetRoundIds.filter((rId) => !currentRoundIds.includes(rId));
   const toUpdate = currentEntries.filter((e) => targetRoundIds.includes(e.roundId));
 
+  // Preserve price history even if all previous rounds are replaced (e.g., MON1 -> MON2)
+  const user = getCurrentUserEmail();
+  const today = getTodayString();
+  const existingPrice = !isNewJob && currentEntries.length > 0 ? currentEntries[0].price : undefined;
+  const inheritedPriceHistory = Array.from(
+    new Map(
+      currentEntries
+        .flatMap((e) => e.priceHistory || [])
+        .map((h) => [`${h.date}|${h.from}|${h.to}|${h.by}`, h])
+    ).values()
+  );
+  if (
+    !isNewJob &&
+    existingPrice !== undefined &&
+    entryTemplate.price !== existingPrice
+  ) {
+    inheritedPriceHistory.push({
+      date: today,
+      from: existingPrice,
+      to: entryTemplate.price,
+      by: user,
+    });
+  }
+
   // 3. Compute clean frequency string
   const freqStr = frequencyDisplay || formatFrequencyFromRounds(targetRoundIds);
 
@@ -285,20 +326,24 @@ export async function updateBusinessRounds(params: {
       const maxOrder = existingInRound.reduce((max, e) => Math.max(max, e.order ?? -1), -1);
       const newOrder = maxOrder + 1;
 
-      const newId = await saveRoundEntry({
-        businessId,
-        jobId: effectiveJobId,
-        roundId: rId,
-        order: newOrder,
-        price: entryTemplate.price,
-        group: entryTemplate.group,
-        jobDescription: entryTemplate.jobDescription,
-        extraInfo: cleanedExtraInfo,
-        frequency: freqStr,
-        irregular: entryTemplate.irregular,
-        active: entryTemplate.active,
-        ...(effectiveLastDoneDate !== undefined ? { lastDoneDate: effectiveLastDoneDate } : {}),
-      });
+      const newId = await saveRoundEntry(
+        {
+          businessId,
+          jobId: effectiveJobId,
+          roundId: rId,
+          order: newOrder,
+          price: entryTemplate.price,
+          priceHistory: inheritedPriceHistory,
+          group: entryTemplate.group,
+          jobDescription: entryTemplate.jobDescription,
+          extraInfo: cleanedExtraInfo,
+          frequency: freqStr,
+          irregular: entryTemplate.irregular,
+          active: entryTemplate.active,
+          ...(effectiveLastDoneDate !== undefined ? { lastDoneDate: effectiveLastDoneDate } : {}),
+        },
+        { skipBusinessPriceHistory: true }
+      );
       addedEntryIdsByRound[rId] = newId;
     })
   );
@@ -307,21 +352,70 @@ export async function updateBusinessRounds(params: {
   const retainedEntryIdsByRound: Partial<Record<RoundId, string>> = {};
   await Promise.all(
     toUpdate.map(async (entry) => {
-      await saveRoundEntry({
-        ...entry,
-        jobId: effectiveJobId,
-        price: entryTemplate.price,
-        group: entryTemplate.group,
-        jobDescription: entryTemplate.jobDescription,
-        extraInfo: cleanedExtraInfo,
-        frequency: freqStr,
-        irregular: entryTemplate.irregular,
-        active: entryTemplate.active,
-        ...(effectiveLastDoneDate !== undefined ? { lastDoneDate: effectiveLastDoneDate } : {}),
-      });
+      await saveRoundEntry(
+        {
+          ...entry,
+          jobId: effectiveJobId,
+          price: entryTemplate.price,
+          group: entryTemplate.group,
+          jobDescription: entryTemplate.jobDescription,
+          extraInfo: cleanedExtraInfo,
+          frequency: freqStr,
+          irregular: entryTemplate.irregular,
+          active: entryTemplate.active,
+          ...(effectiveLastDoneDate !== undefined ? { lastDoneDate: effectiveLastDoneDate } : {}),
+        },
+        { skipBusinessPriceHistory: true }
+      );
       retainedEntryIdsByRound[entry.roundId] = entry.id;
     })
   );
+
+  // 6b. Record once to client-level priceHistory (no parallel races or duplicates across weekly rounds)
+  try {
+    const trimmedDesc = entryTemplate.jobDescription.trim() || undefined;
+    if (!isNewJob && existingPrice !== undefined && entryTemplate.price !== existingPrice) {
+      await recordBusinessPriceHistory(businessId, {
+        date: today,
+        from: existingPrice,
+        to: entryTemplate.price,
+        by: user,
+        ...(trimmedDesc ? { jobDescription: trimmedDesc } : {}),
+        source: 'schedule',
+      });
+    } else if (isNewJob && entryTemplate.price > 0) {
+      const bizSnap = await getDoc(doc(db, 'businesses', businessId));
+      const existingBizHistory: ClientPriceHistoryEntry[] =
+        bizSnap.exists() && Array.isArray(bizSnap.data()?.priceHistory)
+          ? bizSnap.data()!.priceHistory
+          : [];
+      const lastEntry =
+        existingBizHistory.length > 0 ? existingBizHistory[existingBizHistory.length - 1] : undefined;
+
+      if (lastEntry && lastEntry.source === 'quote' && lastEntry.date === today) {
+        if (lastEntry.to !== entryTemplate.price) {
+          await recordBusinessPriceHistory(businessId, {
+            date: today,
+            from: lastEntry.to,
+            to: entryTemplate.price,
+            by: user,
+            ...(trimmedDesc ? { jobDescription: trimmedDesc } : {}),
+            source: 'schedule',
+          });
+        }
+      } else {
+        await recordBusinessPriceHistory(businessId, {
+          date: today,
+          to: entryTemplate.price,
+          by: user,
+          ...(trimmedDesc ? { jobDescription: trimmedDesc } : {}),
+          source: 'schedule',
+        });
+      }
+    }
+  } catch (err) {
+    console.warn('Warning: recordBusinessPriceHistory failed in updateBusinessRounds:', err);
+  }
 
   // 7. Sync open visits across the app
   try {

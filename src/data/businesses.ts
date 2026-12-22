@@ -12,7 +12,7 @@ import {
   deleteField,
 } from 'firebase/firestore';
 import { db, auth } from '../firebase';
-import { Business } from '../types';
+import { Business, ClientPriceHistoryEntry } from '../types';
 
 export type Unsubscribe = () => void;
 
@@ -106,4 +106,51 @@ export async function deleteBusiness(id: string): Promise<void> {
     entriesSnap.docs.forEach((d) => batch.delete(d.ref));
     await batch.commit();
   }
+
+  // Clean up any associated photos subcollection
+  const photosSnap = await getDocs(collection(db, 'businesses', id, 'photos'));
+  if (!photosSnap.empty) {
+    const batch = writeBatch(db);
+    photosSnap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+  }
+}
+
+/**
+ * Appends a price history entry to `businesses/{businessId}.priceHistory`,
+ * deduplicating identical `(date, from, to, normalizedJobDescription)` entries.
+ */
+export async function recordBusinessPriceHistory(
+  businessId: string,
+  entry: ClientPriceHistoryEntry
+): Promise<void> {
+  const ref = doc(db, 'businesses', businessId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+
+  const existing: ClientPriceHistoryEntry[] = Array.isArray(snap.data()?.priceHistory)
+    ? [...snap.data()!.priceHistory]
+    : [];
+
+  const normDesc = (d?: string) => (d || '').trim().toLowerCase();
+  const isDuplicate = existing.some(
+    (h) =>
+      h.date === entry.date &&
+      h.from === entry.from &&
+      h.to === entry.to &&
+      normDesc(h.jobDescription) === normDesc(entry.jobDescription)
+  );
+  if (isDuplicate) return;
+
+  const cleanEntry: ClientPriceHistoryEntry = {
+    date: entry.date,
+    to: entry.to,
+    ...(entry.from !== undefined ? { from: entry.from } : {}),
+    ...(entry.by ? { by: entry.by } : {}),
+    ...(entry.jobDescription?.trim() ? { jobDescription: entry.jobDescription.trim() } : {}),
+    ...(entry.source ? { source: entry.source } : {}),
+  };
+
+  existing.push(cleanEntry);
+  await setDoc(ref, { priceHistory: existing }, { merge: true });
 }

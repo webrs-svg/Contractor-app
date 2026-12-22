@@ -55,12 +55,14 @@ button {
   padding: 0.5rem;
   overflow-x: auto;
   white-space: nowrap;
+  -webkit-overflow-scrolling: touch;
 }
 
 .nav-link {
   padding: 0.5rem 0.75rem;
   font-weight: 500;
   border-radius: 4px;
+  flex-shrink: 0;
 }
 
 .nav-link.active {
